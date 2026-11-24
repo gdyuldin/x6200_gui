@@ -141,6 +141,27 @@ Capability-различия (нет XIT, набор mic-gain, insert, тюнин
 - `third-party/js8core/.../legacy_decoder.cpp`: `boost/crc.hpp` — зависимость
   buildroot (не код).
 
+## Обновление: сборка собрана
+
+После того как в buildroot добавлены libdrm и boost, и сделаны:
+- display: `USE_DRM=1` (fbdev→DRM), libdrm опционален в lv_drivers;
+- `port`: flow-порт — `radio.c` читает бины X6200 (uint8, `samples-126`,
+  `dbm=-dbm+4`) и отдаёт в новый `dsp_bins()`; `dsp_bins()` ресемплит бины
+  на nfft подписчика (спектр 800, водопад 1024) и ведёт S-meter из flow dbm,
+  без FFT;
+- build: линковка `aether_x6200_control` во всех целях;
+**всё собирается и линкуется** (ARM ELF `src/x6100_gui`, 702/702 TU).
+
+Осталось (не сборка, а доводка):
+- Переименование build-glue в x6200: `project(x6200_gui)`, `share/x6100`→`x6200`
+  в CMake и в ~10 захардкоженных `/usr/share/x6100/...` путях (`broadcast_db.c`,
+  `dialog_js8.c`, `dialog_sstv.c`, `dxcc.c`, `map_scene.c`, `sstv_resources.c`,
+  `wefax`, `dsc`) — требует синхронного переноса `rootfs/usr/share/x6100`;
+  daemon (`x6200_daemon`), S95gui.
+- Проверка на устройстве: масштабирование бинов 512→800, уровни min/max,
+  калибровка S-meter; поведение no-op control-команд (TODO(port) в compat).
+- Прототипы (Фаза 4): сдвоенный энкодер, софт-кнопки, тюнинг FFT/спетра, insert.
+
 ## Definition of done (spike)
 
 - Ветка `x6100-integration` собирается и запускается на X6200.
