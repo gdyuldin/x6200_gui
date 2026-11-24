@@ -9,11 +9,16 @@
 #pragma once
 
 #include "helpers.h"
-
+#include "dsp.h"
 
 #ifdef __cplusplus
+
+#include <array>
+
 extern "C" {
 #endif
+
+#include "audio.h"
 
 #include <stdint.h>
 #include <stdbool.h>
@@ -21,13 +26,9 @@ extern "C" {
 
 void cw_init();
 
-void cw_put_audio_samples(unsigned int n, cfloat *samples);
-void cw_put_audio_int_samples(unsigned int n, int16_t *samples);
+void cw_put_audio_samples(size_t n, float *samples);
 
-// bool cw_change_decoder(int16_t df);
-// float cw_change_snr(int16_t df);
-// float cw_change_peak_beta(int16_t df);
-// float cw_change_noise_beta(int16_t df);
+float cw_get_tone_freq(void);
 
 #ifdef __cplusplus
 }

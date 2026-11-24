@@ -13,7 +13,10 @@
 
 #include "lvgl/lvgl.h"
 
-lv_obj_t * msg_init(lv_obj_t *parent);
+lv_obj_t * msg_init(lv_obj_t *align_base);
+
+/* Re-align the message container to its base object (after the base moved/resized). */
+void msg_align(void);
 
 /// @brief Show or update message text
 /// @param fmt
@@ -25,3 +28,8 @@ void msg_update_text_fmt(const char * fmt, ...);
 /// @param fmt
 /// @param
 void msg_schedule_text_fmt(const char * fmt, ...);
+
+/// @brief Schedule message with text for a longer time
+/// @param fmt
+/// @param
+void msg_schedule_long_text_fmt(const char * fmt, ...);

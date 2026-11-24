@@ -1,7 +1,7 @@
 /*
  *  SPDX-License-Identifier: LGPL-2.1-or-later
  *
- *  Xiegu X6200 LVGL GUI
+ *  Xiegu X6100 LVGL GUI
  *
  *  Copyright (c) 2022-2023 Belousov Oleg aka R1CBU
  */
@@ -10,22 +10,32 @@
 
 #include <stdint.h>
 #include "lvgl/lvgl.h"
+
 #include "events.h"
 
-#define ROT_VOL_EDIT_MODE 0
-#define ROT_VOL_SELECT_MODE 1
+#ifdef __cplusplus
+extern "C" {
+#endif
 
-#define ROT_MFK_INNER_DEFAULT_MODE 0
-#define ROT_MFK_INNER_INVERSE_MODE 1
 
 typedef struct {
     int             fd;
     uint16_t        left[3];
     uint16_t        right[3];
-    uint8_t         mode;
+    uint8_t         state;
 
     lv_indev_drv_t  indev_drv;
     lv_indev_t      *indev;
 } rotary_t;
 
+typedef struct {
+    int16_t  diff;
+    uint16_t dt;  // dt in ms per single click/event
+} rotary_data_t;
+
 rotary_t * rotary_init(char *dev_name);
+void rotary_main_init(char *dev_name);
+
+#ifdef __cplusplus
+}
+#endif

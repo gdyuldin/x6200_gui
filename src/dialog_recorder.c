@@ -7,14 +7,15 @@
  */
 #include "dialog_recorder.h"
 
+#include "radio.h"
 #include "audio.h"
+#include "bt_audio.h"
 #include "recorder.h"
 #include "dialog.h"
 #include "styles.h"
-#include "params/params.h"
 #include "events.h"
 #include "util.h"
-#include "pannel.h"
+#include "panel.h"
 #include "keyboard.h"
 #include "textarea_window.h"
 #include "msg.h"
@@ -43,6 +44,10 @@ static int16_t              table_rows = 0;
 static SNDFILE              *file = NULL;
 static bool                 play_state = false;
 
+static void                 *tx_sub;
+static void                 *recorder_start_sub;
+static void                 *recorder_stop_sub;
+
 static char                 *prev_filename;
 static pthread_t            thread;
 static int16_t              samples_buf[BUF_SIZE];
@@ -55,41 +60,45 @@ static void destruct_cb();
 static void key_cb(lv_event_t * e);
 static void load_btn_page();
 
+static void refresh_buttons(bool on);
+static void recorder_start_cb(void *s, lv_msg_t *msg);
+static void recorder_stop_cb(void *s, lv_msg_t *msg);
+
 static void update_level_cb(lv_timer_t * timer);
 
-static void rec_stop_cb(button_item_t *item);
-static void play_stop_cb(button_item_t *item);
-static void dialog_recorder_rec_cb(button_item_t *item);
-static void dialog_recorder_play_cb(button_item_t *item);
-static void dialog_recorder_rename_cb(button_item_t *item);
-static void dialog_recorder_delete_cb(button_item_t *item);
+static void rec_stop_cb(button_data_t *btn_data);
+static void play_stop_cb(button_data_t *btn_data);
+static void dialog_recorder_rec_cb(button_data_t *btn_data);
+static void dialog_recorder_play_cb(button_data_t *btn_data);
+static void dialog_recorder_rename_cb(button_data_t *btn_data);
+static void dialog_recorder_delete_cb(button_data_t *btn_data);
 
-static button_item_t btn_rec = {
+static button_data_t btn_rec = {
     .type  = BTN_TEXT,
     .label = "Rec",
     .press = dialog_recorder_rec_cb,
 };
-static button_item_t btn_rec_stop = {
+static button_data_t btn_rec_stop = {
     .type  = BTN_TEXT,
     .label = "Rec\nStop",
     .press = rec_stop_cb,
 };
-static button_item_t btn_rename = {
+static button_data_t btn_rename = {
     .type  = BTN_TEXT,
     .label = "Rename",
     .press = dialog_recorder_rename_cb,
 };
-static button_item_t btn_delete = {
+static button_data_t btn_delete = {
     .type  = BTN_TEXT,
     .label = "Delete",
     .press = dialog_recorder_delete_cb,
 };
-static button_item_t btn_play = {
+static button_data_t btn_play = {
     .type  = BTN_TEXT,
     .label = "Play",
     .press = dialog_recorder_play_cb,
 };
-static button_item_t btn_play_stop = {
+static button_data_t btn_play_stop = {
     .type  = BTN_TEXT,
     .label = "Play\nStop",
     .press = play_stop_cb,
@@ -108,7 +117,6 @@ static dialog_t             dialog = {
     .run = false,
     .construct_cb = construct_cb,
     .destruct_cb = destruct_cb,
-    .audio_cb = NULL,
     .btn_page = &btn_page,
     .key_cb = NULL
 };
@@ -163,7 +171,9 @@ static const char* get_item() {
     return lv_table_get_cell_value(table, row, col);
 }
 
-static void play_item() {
+/* bt_sink: play on the Bluetooth headphones (listening on), NULL for
+ * the radio's speaker. */
+static void play_item(const char *bt_sink) {
     const char *item = get_item();
 
     if (!item) {
@@ -192,27 +202,45 @@ static void play_item() {
 
     play_state = true;
 
+    audio_player_t *player = NULL;
+
+    if (bt_sink) {
+        player = audio_create_player_on(bt_sink, sfinfo.samplerate, sfinfo.channels);
+    }
+    if (!player) {
+        player = audio_get_player(sfinfo.samplerate, sfinfo.channels);
+    }
+
     while (play_state) {
         int res = sf_read_short(file, samples_buf, BUF_SIZE);
 
         if (res > 0) {
-            audio_play(samples_buf, res);
+            audio_player_send(player, samples_buf, res);
         } else {
             play_state = false;
         }
     }
 
     sf_close(file);
-    audio_play_wait();
+    audio_player_wait(player);
+    audio_player_release(player);
 }
 
 static void * play_thread(void *arg) {
     pthread_setcancelstate(PTHREAD_CANCEL_ENABLE, NULL);
     pthread_setcanceltype(PTHREAD_CANCEL_ASYNCHRONOUS, NULL);
 
-    audio_play_en(true);
-    play_item();
-    audio_play_en(false);
+    char bt_sink[96];
+    bool bt = bt_audio_playback_begin(bt_sink, sizeof(bt_sink));
+
+    if (bt) {
+        play_item(bt_sink);
+        bt_audio_playback_end();
+    } else {
+        audio_set_play_mode(AUDIO_PLAY_ON);
+        play_item(NULL);
+        audio_set_play_mode(AUDIO_PLAY_OFF);
+    }
 
     if (dialog.run) {
         scheduler_put_noargs(load_btn_page);
@@ -250,7 +278,7 @@ static bool textarea_window_edit_ok_cb() {
     return true;
 }
 
-static void tx_cb(lv_event_t * e) {
+static void tx_cb(void * s, lv_msg_t * msg) {
     if (play_state) {
         play_state = false;
 
@@ -265,7 +293,9 @@ static void construct_cb(lv_obj_t *parent) {
     buttons_unload_page();
     buttons_load_page(&btn_page);
 
-    lv_obj_add_event_cb(dialog.obj, tx_cb, EVENT_RADIO_TX, NULL);
+    tx_sub = lv_msg_subscribe(MSG_RADIO_TX, tx_cb, NULL);
+    recorder_start_sub = lv_msg_subscribe(MSG_RECORDER_START, recorder_start_cb, NULL);
+    recorder_stop_sub = lv_msg_subscribe(MSG_RECORDER_STOP, recorder_stop_cb, NULL);
 
     table = lv_table_create(dialog.obj);
 
@@ -279,7 +309,7 @@ static void construct_cb(lv_obj_t *parent) {
     lv_obj_set_style_border_width(table, 0, LV_PART_ITEMS);
 
     lv_obj_set_style_bg_opa(table, LV_OPA_TRANSP, LV_PART_ITEMS);
-    lv_obj_set_style_text_color(table, lv_color_white(), LV_PART_ITEMS);
+    lv_obj_add_style(table, &style.text_base_color, LV_PART_ITEMS);
     lv_obj_set_style_pad_top(table, 5, LV_PART_ITEMS);
     lv_obj_set_style_pad_bottom(table, 5, LV_PART_ITEMS);
     lv_obj_set_style_pad_left(table, 0, LV_PART_ITEMS);
@@ -346,10 +376,17 @@ static void construct_cb(lv_obj_t *parent) {
 }
 
 static void destruct_cb() {
-    audio_play_en(false);
+    audio_set_play_mode(AUDIO_PLAY_OFF);
     play_state = false;
     textarea_window_close();
     lv_timer_del(level_timer);
+
+    lv_msg_unsubscribe(tx_sub);
+    tx_sub = NULL;
+    lv_msg_unsubscribe(recorder_start_sub);
+    recorder_start_sub = NULL;
+    lv_msg_unsubscribe(recorder_stop_sub);
+    recorder_stop_sub = NULL;
 }
 
 static void key_cb(lv_event_t * e) {
@@ -372,27 +409,26 @@ static void key_cb(lv_event_t * e) {
     }
 }
 
-static void dialog_recorder_rec_cb(button_item_t *item) {
+static void dialog_recorder_rec_cb(button_data_t *btn_data) {
     recorder_set_on(true);
 }
 
-static void rec_stop_cb(button_item_t *item) {
+static void rec_stop_cb(button_data_t *btn_data) {
     recorder_set_on(false);
-    load_table();
 }
 
-static void dialog_recorder_play_cb(button_item_t *item) {
+static void dialog_recorder_play_cb(button_data_t *btn_data) {
     pthread_create(&thread, NULL, play_thread, NULL);
 
     buttons_unload_page();
     buttons_load(4, &btn_play_stop);
 }
 
-static void play_stop_cb(button_item_t *item) {
+static void play_stop_cb(button_data_t *btn_data) {
     play_state = false;
 }
 
-static void dialog_recorder_rename_cb(button_item_t *item) {
+static void dialog_recorder_rename_cb(button_data_t *btn_data) {
     prev_filename = strdup(get_item());
 
     if (prev_filename) {
@@ -402,7 +438,7 @@ static void dialog_recorder_rename_cb(button_item_t *item) {
     }
 }
 
-static void dialog_recorder_delete_cb(button_item_t *item) {
+static void dialog_recorder_delete_cb(button_data_t *btn_data) {
     const char *name = get_item();
 
     if (name) {
@@ -417,7 +453,7 @@ static void dialog_recorder_delete_cb(button_item_t *item) {
     }
 }
 
-void dialog_recorder_set_on(bool on) {
+static void refresh_buttons(bool on) {
     if (!dialog.run) {
         return;
     }
@@ -430,6 +466,14 @@ void dialog_recorder_set_on(bool on) {
         buttons_load_page(&btn_page);
         load_table();
     }
+}
+
+static void recorder_start_cb(void *s, lv_msg_t *msg) {
+    refresh_buttons(true);
+}
+
+static void recorder_stop_cb(void *s, lv_msg_t *msg) {
+    refresh_buttons(false);
 }
 
 static void update_level_cb(lv_timer_t * timer) {

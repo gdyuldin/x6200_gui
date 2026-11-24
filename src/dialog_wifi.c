@@ -8,22 +8,23 @@
 
 #include "dialog_wifi.h"
 
+#include <stdio.h>
+#include <stdlib.h>
+#include "lvgl/lvgl.h"
+
+#include "wifi.h"
+#include "styles.h"
 #include "buttons.h"
 #include "events.h"
 #include "keyboard.h"
 #include "msg.h"
-#include "params/params.h"
+#include "cfg/cfg_api.h"
 #include "pubsub_ids.h"
 #include "radio.h"
 #include "textarea_window.h"
-#include "wifi.h"
 
-#include "lvgl/lvgl.h"
-#include <stdio.h>
-#include <stdlib.h>
-
-#define DIALOG_WIDTH 775
-#define DIALOG_HEIGHT 320
+// #define DIALOG_WIDTH 775
+// #define DIALOG_HEIGHT 320
 #define PARAMS_WIDTH 300
 
 #define SIZE_OF_ARRAY(arr) (sizeof(arr) / sizeof(*arr))
@@ -41,11 +42,11 @@ static void cell_selected_cb(lv_event_t *e);
 static void ap_table_draw_event_cb(lv_event_t *e);
 
 // button callbacks
-static void wifi_bt_toggle_cb(button_item_t *item);
-static void start_scan_cb(button_item_t *item);
-static void connect_cb(button_item_t *item);
-static void con_change_passwd_cb(button_item_t *item);
-static void con_delete_cb(button_item_t *item);
+static void wifi_bt_toggle_cb(button_data_t *btn_data);
+static void start_scan_cb(button_data_t *btn_data);
+static void connect_cb(button_data_t *btn_data);
+static void con_change_passwd_cb(button_data_t *btn_data);
+static void con_delete_cb(button_data_t *btn_data);
 
 // button label getters
 static const char *wifi_on_off_label_getter();
@@ -68,27 +69,27 @@ static void keyboard_close();
 static void update_status_cb(lv_timer_t *);
 static void wifi_state_changed_cb(void *s, lv_msg_t *m);
 
-static button_item_t btn_on_off = {
+static button_data_t btn_on_off = {
     .type     = BTN_TEXT_FN,
     .label_fn = wifi_on_off_label_getter,
     .press    = wifi_bt_toggle_cb,
 };
-static button_item_t btn_scan = {
+static button_data_t btn_scan = {
     .type     = BTN_TEXT_FN,
     .label_fn = wifi_scan_label_getter,
     .press    = start_scan_cb,
 };
-static button_item_t btn_connect = {
+static button_data_t btn_connect = {
     .type     = BTN_TEXT_FN,
     .label_fn = wifi_connected_label_getter,
     .press    = connect_cb,
 };
-static button_item_t btn_change_passwd = {
+static button_data_t btn_change_passwd = {
     .type     = BTN_TEXT_FN,
     .label_fn = wifi_con_change_passwd_label_getter,
     .press    = con_change_passwd_cb,
 };
-static button_item_t btn_con_delete = {
+static button_data_t btn_con_delete = {
     .type     = BTN_TEXT_FN,
     .label_fn = wifi_con_delete_label_getter,
     .press    = con_delete_cb,
@@ -124,7 +125,6 @@ static dialog_t dialog = {
     .construct_cb = construct_cb,
     .destruct_cb = destruct_cb,
     .btn_page = &btn_page,
-    .audio_cb = NULL,
     .key_cb = key_cb,
 };
 
@@ -133,7 +133,7 @@ dialog_t *dialog_wifi = &dialog;
 static void construct_cb(lv_obj_t *parent) {
     dialog.obj = dialog_init(parent);
 
-    if (params.wifi_enabled.x) {
+    if (param_i_get(cfg.network.wifi_enabled())) {
         start_refresh_ap_list();
     }
 
@@ -192,7 +192,7 @@ static void construct_cb(lv_obj_t *parent) {
     lv_obj_set_style_border_opa(ap_table, 128, LV_PART_MAIN);
 
     lv_obj_set_style_border_width(ap_table, 0, LV_PART_ITEMS);
-    lv_obj_set_style_text_color(ap_table, lv_color_white(), LV_PART_ITEMS);
+    lv_obj_add_style(ap_table, &style.text_base_color, LV_PART_ITEMS);
     lv_obj_set_style_bg_color(ap_table, lv_color_white(), LV_PART_ITEMS | LV_STATE_EDITED);
     lv_obj_set_style_bg_opa(ap_table, LV_OPA_30, LV_PART_ITEMS | LV_STATE_EDITED);
     lv_obj_set_style_pad_top(ap_table, 3, LV_PART_ITEMS);
@@ -271,10 +271,10 @@ static void cell_selected_cb(lv_event_t *e) {
 
 /* Buttons callbacks */
 
-static void wifi_bt_toggle_cb(button_item_t *item) {
+static void wifi_bt_toggle_cb(button_data_t *btn_data) {
     if (disable_buttons)
         return;
-    if (params.wifi_enabled.x) {
+    if (param_i_get(cfg.network.wifi_enabled())) {
         stop_refresh_ap_list();
         wifi_power_off();
         // clear table
@@ -289,7 +289,7 @@ static void wifi_bt_toggle_cb(button_item_t *item) {
     }
 }
 
-static void start_scan_cb(button_item_t *item) {
+static void start_scan_cb(button_data_t *btn_data) {
     wifi_status_t status;
     if (disable_buttons)
         return;
@@ -304,7 +304,7 @@ static void start_scan_cb(button_item_t *item) {
     }
 }
 
-static void connect_cb(button_item_t *item) {
+static void connect_cb(button_data_t *btn_data) {
     uint16_t row, col;
 
     if (disable_buttons)
@@ -335,7 +335,7 @@ static void connect_cb(button_item_t *item) {
     }
 }
 
-static void con_change_passwd_cb(button_item_t *item) {
+static void con_change_passwd_cb(button_data_t *btn_data) {
     uint16_t    row, col;
     const char *con_id;
 
@@ -358,7 +358,7 @@ static void con_change_passwd_cb(button_item_t *item) {
     }
 }
 
-static void con_delete_cb(button_item_t *item) {
+static void con_delete_cb(button_data_t *btn_data) {
     uint16_t    row, col;
     const char *con_id;
 
@@ -456,7 +456,7 @@ static void update_aps_table_cb(lv_timer_t *t) {
     uint16_t      row;
     bool          first_known = true;
 
-    if (!params.wifi_enabled.x) {
+    if (!param_i_get(cfg.network.wifi_enabled())) {
         stop_refresh_ap_list();
     }
 
@@ -564,17 +564,14 @@ static void update_status_cb(lv_timer_t *t) {
 }
 
 static void wifi_state_changed_cb(void *s, lv_msg_t *m) {
-    const char *status_text;
-    for (size_t i = 0; i < SIZE_OF_ARRAY(btn_page.items); i++) {
-        lv_obj_t *label = btn_page.items[i]->label_obj;
-        if (!label)
-            continue;
-        char *(*label_getter)() = lv_obj_get_user_data(label);
-        if (!label_getter)
-            continue;
-        lv_label_set_text(label, label_getter());
+    buttons_page_t *page = buttons_get_cur_page();
+    if (page) {
+        for (size_t i = 0; i < BUTTONS; i++) {
+            buttons_refresh(page->items[i]);
+        }
     }
 
+    const char *status_text;
     switch (wifi_get_status()) {
     case WIFI_CONNECTED:
         status_text = "Connected";

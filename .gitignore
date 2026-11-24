@@ -53,5 +53,9 @@ dkms.conf
 # Misc
 .vscode
 images/*.png
-CMakeCache.txt
-CMakeFiles/
+_build/
+build/
+build_test/
+
+# Python
+__pycache__/

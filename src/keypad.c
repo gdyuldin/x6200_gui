@@ -14,13 +14,18 @@
 
 #include "keypad.h"
 #include "main.h"
-#include "backlight.h"
+#include "display.h"
 #include "keyboard.h"
 
 #define KEYPAD_LONG_TIME 1000
 
 static event_keypad_t   event;
 static lv_timer_t       *timer = NULL;
+static uint32_t         long_time = KEYPAD_LONG_TIME;
+
+void keypad_set_long_time(uint32_t ms) {
+    long_time = ms ? ms : KEYPAD_LONG_TIME;
+}
 
 static void keypad_timer(lv_timer_t *t) {
     event.state = KEYPAD_LONG;
@@ -34,7 +39,7 @@ static void keypad_input_read(lv_indev_drv_t *drv, lv_indev_data_t *data) {
 
     if (read(keypad->fd, &in, sizeof(struct input_event)) > 0) {
         if (in.type == EV_KEY) {
-            backlight_tick();
+            display_tick();
 
             switch (in.code) {
                 /* Rotary VOL */
@@ -156,7 +161,7 @@ static void keypad_input_read(lv_indev_drv_t *drv, lv_indev_data_t *data) {
                 event.state = KEYPAD_PRESS;
                 lv_event_send(lv_scr_act(), EVENT_KEYPAD, (void*) &event);
 
-                timer = lv_timer_create(keypad_timer, KEYPAD_LONG_TIME, NULL);
+                timer = lv_timer_create(keypad_timer, long_time, NULL);
                 lv_timer_set_repeat_count(timer, 1);
             } else {
                 if (event.state == KEYPAD_PRESS) {
@@ -200,6 +205,7 @@ keypad_t * keypad_init(char *dev_name) {
 
 
     lv_indev_set_group(keypad->indev, keyboard_group);
+    keypad->evdev_state = LV_INDEV_STATE_RELEASED;
 
     return keypad;
 }

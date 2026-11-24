@@ -12,25 +12,29 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <unistd.h>
-#include <math.h>
 #include <sndfile.h>
 #include <dirent.h>
 #include <pthread.h>
 
 #include <aether_radio/x6200_control/control.h>
 
+#include "radio.h"
 #include "audio.h"
+#include "bt_audio.h"
 #include "dialog.h"
 #include "dialog_msg_voice.h"
+#include "dsp.h"
 #include "styles.h"
-#include "params/params.h"
+#include "cfg/cfg_api.h"
 #include "events.h"
 #include "util.h"
-#include "pannel.h"
+#include "panel.h"
 #include "keyboard.h"
 #include "textarea_window.h"
 #include "msg.h"
 #include "meter.h"
+#include "scheduler.h"
+#include "diag_log.h"
 
 #define BUF_SIZE 1024
 
@@ -41,6 +45,7 @@ typedef enum {
 } voice_beacon_t;
 
 static msg_voice_state_t    state = MSG_VOICE_OFF;
+static uint32_t             dsp_audio_sub_id = AUDIO_SUB_INVALID;
 static voice_beacon_t       beacon = VOICE_BEACON_OFF;
 static char                 *path = "/mnt/msg";
 
@@ -55,36 +60,37 @@ static int16_t              samples_buf[BUF_SIZE];
 static void construct_cb(lv_obj_t *parent);
 static void destruct_cb();
 static void key_cb(lv_event_t * e);
-static void rec_stop_cb(button_item_t *item);
-static void play_stop_cb(button_item_t *item);
-static void send_stop_cb(button_item_t *item);
-static void beacon_stop_cb(button_item_t *item);
+static void rec_stop_cb(button_data_t *btn_data);
+static void play_stop_cb(button_data_t *btn_data);
+static void send_stop_cb(button_data_t *btn_data);
+static void beacon_stop_cb(button_data_t *btn_data);
+static void refresh_buttons_on_done(void *page);
 
-static void dialog_msg_voice_send_cb(button_item_t *item);
-static void dialog_msg_voice_beacon_cb(button_item_t *item);
-static void dialog_msg_voice_period_cb(button_item_t *item);
+static void dialog_msg_voice_send_cb(button_data_t *btn_data);
+static void dialog_msg_voice_beacon_cb(button_data_t *btn_data);
+static void dialog_msg_voice_period_cb(button_data_t *btn_data);
 
-static void dialog_msg_voice_rec_cb(button_item_t *item);
-static void dialog_msg_voice_play_cb(button_item_t *item);
-static void dialog_msg_voice_rename_cb(button_item_t *item);
-static void dialog_msg_voice_delete_cb(button_item_t *item);
+static void dialog_msg_voice_rec_cb(button_data_t *btn_data);
+static void dialog_msg_voice_play_cb(button_data_t *btn_data);
+static void dialog_msg_voice_rename_cb(button_data_t *btn_data);
+static void dialog_msg_voice_delete_cb(button_data_t *btn_data);
 
-static button_item_t btn_rec_stop = {
+static button_data_t btn_rec_stop = {
     .type  = BTN_TEXT,
     .label = "Rec\nStop",
     .press = rec_stop_cb,
 };
-static button_item_t btn_play_stop = {
+static button_data_t btn_play_stop = {
     .type  = BTN_TEXT,
     .label = "Play\nStop",
     .press = play_stop_cb,
 };
-static button_item_t btn_send_stop = {
+static button_data_t btn_send_stop = {
     .type  = BTN_TEXT,
     .label = "Send\nStop",
     .press = send_stop_cb,
 };
-static button_item_t btn_beacon_stop = {
+static button_data_t btn_beacon_stop = {
     .type  = BTN_TEXT,
     .label = "Beacon\nStop",
     .press = beacon_stop_cb,
@@ -92,22 +98,22 @@ static button_item_t btn_beacon_stop = {
 
 /* Msg Voice */
 
-static button_item_t btn_msg_p1 = {
+static button_data_t btn_msg_p1 = {
     .type  = BTN_TEXT,
     .label = "(MSG 1:2)",
     .press = button_next_page_cb,
 };
-static button_item_t btn_send = {
+static button_data_t btn_send = {
     .type  = BTN_TEXT,
     .label = "Send",
     .press = dialog_msg_voice_send_cb,
 };
-static button_item_t btn_beacon = {
+static button_data_t btn_beacon = {
     .type  = BTN_TEXT,
     .label = "Beacon",
     .press = dialog_msg_voice_beacon_cb,
 };
-static button_item_t btn_beacon_period = {
+static button_data_t btn_beacon_period = {
     .type  = BTN_TEXT,
     .label = "Beacon\nPeriod",
     .press = dialog_msg_voice_period_cb,
@@ -121,27 +127,27 @@ static buttons_page_t page_msg_voice_1 = {
      &btn_beacon_period,
      }
 };
-static button_item_t btn_msg_p2 = {
+static button_data_t btn_msg_p2 = {
     .type  = BTN_TEXT,
     .label = "(MSG 2:2)",
     .press = button_next_page_cb,
 };
-static button_item_t btn_rec = {
+static button_data_t btn_rec = {
     .type  = BTN_TEXT,
     .label = "Rec",
     .press = dialog_msg_voice_rec_cb,
 };
-static button_item_t btn_rename = {
+static button_data_t btn_rename = {
     .type  = BTN_TEXT,
     .label = "Rename",
     .press = dialog_msg_voice_rename_cb,
 };
-static button_item_t btn_delete = {
+static button_data_t btn_delete = {
     .type  = BTN_TEXT,
     .label = "Delete",
     .press = dialog_msg_voice_delete_cb,
 };
-static button_item_t btn_play = {
+static button_data_t btn_play = {
     .type  = BTN_TEXT,
     .label = "Play",
     .press = dialog_msg_voice_play_cb,
@@ -167,7 +173,6 @@ static dialog_t             dialog = {
     .construct_cb = construct_cb,
     .destruct_cb = destruct_cb,
     .btn_page = &page_msg_voice_1,
-    .audio_cb = NULL,
     .key_cb = NULL
 };
 
@@ -230,7 +235,10 @@ static bool create_file() {
 }
 
 static void close_file() {
-    sf_close(file);
+    if (file) {
+        sf_close(file);
+        file = NULL;
+    }
 }
 
 static const char* get_item() {
@@ -250,7 +258,9 @@ static const char* get_item() {
     return lv_table_get_cell_value(table, row, col);
 }
 
-static void play_item() {
+/* bt_sink: play the preview on the Bluetooth headphones (listening on),
+ * NULL for the codec - always NULL when transmitting. */
+static void play_item(const char *bt_sink) {
     const char *item = get_item();
 
     if (!item) {
@@ -272,73 +282,88 @@ static void play_item() {
     if (!file) {
         return;
     }
+    audio_player_t *player = NULL;
+
+    if (bt_sink) {
+        player = audio_create_player_on(bt_sink, sfinfo.samplerate, sfinfo.channels);
+    }
+    if (!player) {
+        player = audio_get_player(sfinfo.samplerate, sfinfo.channels);
+    }
 
     state = MSG_VOICE_PLAY;
     while (state == MSG_VOICE_PLAY) {
         int res = sf_read_short(file, samples_buf, BUF_SIZE);
 
         if (res > 0) {
-            audio_play(samples_buf, res);
+            audio_player_send(player, samples_buf, res);
         } else {
             state = MSG_VOICE_OFF;
         }
     }
 
     sf_close(file);
-    audio_play_wait();
+    audio_player_wait(player);
+    audio_player_release(player);
 }
 
 static void * play_thread(void *arg) {
     pthread_setcancelstate(PTHREAD_CANCEL_ENABLE, NULL);
     pthread_setcanceltype(PTHREAD_CANCEL_ASYNCHRONOUS, NULL);
 
-    audio_play_en(true);
-    play_item();
-    audio_play_en(false);
+    char bt_sink[96];
+    bool bt = bt_audio_playback_begin(bt_sink, sizeof(bt_sink));
 
-    if (dialog.run) {
-        buttons_unload_page();
-        buttons_load_page(&page_msg_voice_2);
+    if (bt) {
+        play_item(bt_sink);
+        bt_audio_playback_end();
+    } else {
+        audio_set_play_mode(AUDIO_PLAY_ON);
+        play_item(NULL);
+        audio_set_play_mode(AUDIO_PLAY_OFF);
     }
+
+    void *page_ptr = &page_msg_voice_2;
+    scheduler_put(refresh_buttons_on_done, &page_ptr, sizeof(&page_ptr));
 }
 
 static void * send_thread(void *arg) {
+    diag_set_source("voice message");
     pthread_setcancelstate(PTHREAD_CANCEL_ENABLE, NULL);
     pthread_setcanceltype(PTHREAD_CANCEL_ASYNCHRONOUS, NULL);
 
     msg_update_text_fmt("Sending message");
 
-    radio_set_ptt(true);
-    play_item();
-    radio_set_ptt(false);
+    radio_set_modem(true);
+    play_item(NULL);
+    radio_set_modem(false);
 
-    if (dialog.run) {
-        buttons_unload_page();
-        buttons_load_page(&page_msg_voice_1);
-    }
+    void *page_ptr = &page_msg_voice_1;
+    scheduler_put(refresh_buttons_on_done, &page_ptr, sizeof(&page_ptr));
 }
 
 static void * beacon_thread(void *arg) {
+    diag_set_source("voice beacon");
     pthread_setcancelstate(PTHREAD_CANCEL_ENABLE, NULL);
     pthread_setcanceltype(PTHREAD_CANCEL_ASYNCHRONOUS, NULL);
 
     while (true) {
         switch (beacon) {
             case VOICE_BEACON_OFF:
-                buttons_unload_page();
-                buttons_load_page(&page_msg_voice_1);
+                void *page_ptr = &page_msg_voice_1;
+                scheduler_put(refresh_buttons_on_done, &page_ptr, sizeof(&page_ptr));
                 return NULL;
 
             case VOICE_BEACON_PLAY:
                 msg_update_text_fmt("Sending message");
-                radio_set_ptt(true);
-                play_item();
-                radio_set_ptt(false);
+                radio_set_modem(true);
+                play_item(NULL);
+                radio_set_modem(false);
                 break;
 
             case VOICE_BEACON_IDLE:
-                msg_update_text_fmt("Beacon pause: %i s", params.voice_msg_period);
-                sleep(params.voice_msg_period);
+                msg_update_text_fmt("Beacon pause: %i s", param_i_get(cfg.voice.msg_period()));
+                sleep(param_i_get(cfg.voice.msg_period()));
                 break;
         }
 
@@ -385,7 +410,7 @@ static bool textarea_window_edit_ok_cb() {
     return true;
 }
 
-static void tx_cb(lv_event_t * e) {
+static void tx_cb(void * s, lv_msg_t * msg) {
     if (beacon == VOICE_BEACON_IDLE) {
         pthread_cancel(thread);
         pthread_join(thread, NULL);
@@ -404,7 +429,7 @@ static void construct_cb(lv_obj_t *parent) {
     page_msg_voice_2.items[0]->next = &page_msg_voice_1;
     page_msg_voice_2.items[0]->prev = &page_msg_voice_1;
 
-    lv_obj_add_event_cb(dialog.obj, tx_cb, EVENT_RADIO_TX, NULL);
+    lv_msg_subscribe(MSG_RADIO_TX, tx_cb, NULL);
 
     table = lv_table_create(dialog.obj);
 
@@ -418,7 +443,7 @@ static void construct_cb(lv_obj_t *parent) {
     lv_obj_set_style_border_width(table, 0, LV_PART_ITEMS);
 
     lv_obj_set_style_bg_opa(table, LV_OPA_TRANSP, LV_PART_ITEMS);
-    lv_obj_set_style_text_color(table, lv_color_white(), LV_PART_ITEMS);
+    lv_obj_add_style(table, &style.text_base_color, LV_PART_ITEMS);
     lv_obj_set_style_pad_top(table, 5, LV_PART_ITEMS);
     lv_obj_set_style_pad_bottom(table, 5, LV_PART_ITEMS);
     lv_obj_set_style_pad_left(table, 0, LV_PART_ITEMS);
@@ -439,13 +464,20 @@ static void construct_cb(lv_obj_t *parent) {
 }
 
 static void destruct_cb() {
-    audio_play_en(false);
+    audio_set_play_mode(AUDIO_PLAY_OFF);
+    bt_audio_playback_end();
 
     if (beacon == VOICE_BEACON_IDLE) {
         pthread_cancel(thread);
         pthread_join(thread, NULL);
     }
 
+    if (state == MSG_VOICE_RECORD) {
+        dsp_audio_set_active(dsp_audio_sub_id, false);
+        close_file();
+    }
+
+    meter_set_mode(METER_MODE_S);
     beacon = VOICE_BEACON_OFF;
     state = MSG_VOICE_OFF;
     textarea_window_close();
@@ -456,7 +488,15 @@ static void key_cb(lv_event_t * e) {
 
     switch (key) {
         case LV_KEY_ESC:
-            dialog_destruct(&dialog);
+            /* The RFG knob, as JS8: the first stops what's going out, the
+             * next closes. */
+            if (beacon != VOICE_BEACON_OFF) {
+                beacon_stop_cb(NULL);
+            } else if (state != MSG_VOICE_OFF && state != MSG_VOICE_RECORD) {
+                send_stop_cb(NULL);
+            } else {
+                dialog_destruct(&dialog);
+            }
             break;
 
         case KEY_VOL_LEFT_EDIT:
@@ -471,7 +511,7 @@ static void key_cb(lv_event_t * e) {
     }
 }
 
-void dialog_msg_voice_send_cb(button_item_t *item) {
+void dialog_msg_voice_send_cb(button_data_t *btn_data) {
     if (state == MSG_VOICE_OFF) {
         pthread_create(&thread, NULL, send_thread, NULL);
 
@@ -480,11 +520,11 @@ void dialog_msg_voice_send_cb(button_item_t *item) {
     }
 }
 
-static void send_stop_cb(button_item_t *iteme) {
+static void send_stop_cb(button_data_t *btn_datae) {
     state = MSG_VOICE_OFF;
 }
 
-void dialog_msg_voice_beacon_cb(button_item_t *item) {
+void dialog_msg_voice_beacon_cb(button_data_t *btn_data) {
     if (state == MSG_VOICE_OFF) {
         if (get_item()) {
             beacon = VOICE_BEACON_PLAY;
@@ -496,7 +536,7 @@ void dialog_msg_voice_beacon_cb(button_item_t *item) {
     }
 }
 
-static void beacon_stop_cb(button_item_t *item) {
+static void beacon_stop_cb(button_data_t *btn_data) {
     switch (state) {
         case MSG_VOICE_OFF:
             pthread_cancel(thread);
@@ -517,36 +557,32 @@ static void beacon_stop_cb(button_item_t *item) {
     }
 }
 
-void dialog_msg_voice_period_cb(button_item_t *item) {
-    params_lock();
+void dialog_msg_voice_period_cb(button_data_t *btn_data) {
+    int32_t period;
 
-    switch (params.voice_msg_period) {
-        case 10:
-            params.voice_msg_period = 30;
-            break;
-
-        case 30:
-            params.voice_msg_period = 60;
-            break;
-
-        case 60:
-            params.voice_msg_period = 120;
-            break;
-
-        case 120:
-            params.voice_msg_period = 10;
-            break;
+    switch (param_i_get(cfg.voice.msg_period())) {
+        case 10:  period = 30;  break;
+        case 30:  period = 60;  break;
+        case 60:  period = 120; break;
+        case 120: period = 10;  break;
+        default:  period = 10;  break;
     }
 
-    params_unlock(&params.dirty.voice_msg_period);
-    msg_update_text_fmt("Beacon period: %i s", params.voice_msg_period);
+    param_i_set(cfg.voice.msg_period(), period);
+    msg_update_text_fmt("Beacon period: %i s", param_i_get(cfg.voice.msg_period()));
 }
 
-void dialog_msg_voice_rec_cb(button_item_t *item) {
+void dialog_msg_voice_rec_cb(button_data_t *btn_data) {
     if (state == MSG_VOICE_OFF) {
         if (create_file()) {
-            audio_play_en(true);
+            audio_set_play_mode(AUDIO_PLAY_VOICE_REC);
             state = MSG_VOICE_RECORD;
+
+            if (dsp_audio_sub_id == AUDIO_SUB_INVALID) {
+                dsp_audio_sub_id = dsp_audio_subscribe_raw(dialog_msg_voice_put_audio_samples, true);
+            }
+            dsp_audio_set_active(dsp_audio_sub_id, true);
+            meter_set_mode(METER_MODE_LEVEL);
 
             buttons_unload_page();
             buttons_load(1, &btn_rec_stop);
@@ -554,17 +590,19 @@ void dialog_msg_voice_rec_cb(button_item_t *item) {
     }
 }
 
-static void rec_stop_cb(button_item_t *item) {
+static void rec_stop_cb(button_data_t *btn_data) {
     buttons_unload_page();
     buttons_load_page(&page_msg_voice_2);
 
-    audio_play_en(false);
+    dsp_audio_set_active(dsp_audio_sub_id, false);
+    audio_set_play_mode(AUDIO_PLAY_OFF);
+    meter_set_mode(METER_MODE_S);
     state = MSG_VOICE_OFF;
     close_file();
     load_table();
 }
 
-void dialog_msg_voice_play_cb(button_item_t *item) {
+void dialog_msg_voice_play_cb(button_data_t *btn_data) {
     if (state == MSG_VOICE_OFF) {
         pthread_create(&thread, NULL, play_thread, NULL);
 
@@ -573,11 +611,11 @@ void dialog_msg_voice_play_cb(button_item_t *item) {
     }
 }
 
-void play_stop_cb(button_item_t *item) {
+void play_stop_cb(button_data_t *btn_data) {
     state = MSG_VOICE_OFF;
 }
 
-void dialog_msg_voice_rename_cb(button_item_t *item) {
+void dialog_msg_voice_rename_cb(button_data_t *btn_data) {
     prev_filename = strdup(get_item());
 
     if (prev_filename) {
@@ -587,7 +625,7 @@ void dialog_msg_voice_rename_cb(button_item_t *item) {
     }
 }
 
-void dialog_msg_voice_delete_cb(button_item_t *item) {
+void dialog_msg_voice_delete_cb(button_data_t *btn_data) {
     const char *name = get_item();
 
     if (name) {
@@ -607,17 +645,20 @@ msg_voice_state_t dialog_msg_voice_get_state() {
 }
 
 void dialog_msg_voice_put_audio_samples(size_t nsamples, int16_t *samples) {
-    int16_t peak = 0;
+    sf_write_short(file, samples, nsamples);
+}
 
-    for (uint16_t i = 0; i < nsamples; i++) {
-        int16_t x = abs(samples[i]);
 
-        if (x > peak) {
-            peak = x;
-        }
+/**
+ * Helper function to refresh buttons from threads to prevent LVGL errors
+ */
+static void refresh_buttons_on_done(void *page) {
+    if (!page) {
+        return;
     }
 
-    peak = S1 + (peak / 32768.0) * (S9_40 - S1);
-    meter_update(peak, 0.25f);
-    sf_write_short(file, samples, nsamples);
+    if (dialog.run) {
+        buttons_unload_page();
+        buttons_load_page(*(buttons_page_t**)page);
+    }
 }

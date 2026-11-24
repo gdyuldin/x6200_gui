@@ -8,6 +8,12 @@
 #include "util.h"
 #include "util.hpp"
 
+#include <algorithm>
+
+#include "common/math.h"
+
+#define COMPARE(a, b) ((a > b) - (a < b))
+
 extern "C" {
     #include <complex.h>
     #include <stdlib.h>
@@ -20,19 +26,6 @@ extern "C" {
     #include <errno.h>
 }
 
-/**
- * Return time in ms from unix epoch
- */
-uint64_t get_time() {
-    struct timespec now;
-
-    clock_gettime(CLOCK_MONOTONIC, &now);
-
-    uint64_t usec = (uint64_t) now.tv_sec * 1000L + now.tv_nsec / 1000000L;
-
-    return usec;
-}
-
 void get_time_str(char *str, size_t str_size) {
     time_t      now = time(NULL);
     struct tm   *t = localtime(&now);
@@ -41,29 +34,17 @@ void get_time_str(char *str, size_t str_size) {
 }
 
 void split_freq(int32_t freq, uint16_t *mhz, uint16_t *khz, uint16_t *hz) {
-    *mhz = freq / 1000000;
-    *khz = (freq / 1000) % 1000;
-    *hz = freq % 1000;
+    *mhz = freq / 1'000'000;
+    *khz = (freq / 1'000) % 1'000;
+    *hz = freq % 1'000;
 }
 
 int32_t align_int(int32_t x, uint16_t step) {
-    if (step == 0) {
-        return x;
-    }
-
-    return x - (x % step);
-}
-
-uint64_t align_long(uint64_t x, uint16_t step) {
-    if (step == 0) {
-        return x;
-    }
-
-    return x - (x % step);
+    return align(x, static_cast<int32_t>(step));
 }
 
 int32_t limit(int32_t x, int32_t min, int32_t max) {
-    return clip(x, min, max);
+    return std::clamp(x, min, max);
 }
 
 float sqr(float x) {
@@ -79,197 +60,13 @@ void lpf(float *x, float current, float beta, float initial) {
 
 }
 
-void lpf_block(float *x, float *current, float beta, unsigned int count) {
-    liquid_vectorf_mulscalar(current, count, (1.0f - beta), current);
-    liquid_vectorf_mulscalar(x, count, beta, x);
-    liquid_vectorf_add(x, current, count, x);
-}
+void lpf_block(float *x, const float *current, float beta, unsigned int count) {
+    const float a = 1.0f - beta;
 
-void to_bcd(uint8_t bcd_data[], uint64_t data, uint8_t len) {
-    int16_t i;
-
-    for (i = 0; i < len / 2; i++) {
-        uint8_t a = data % 10;
-
-        data /= 10;
-        a |= (data % 10) << 4;
-        data /= 10;
-        bcd_data[i] = a;
-    }
-
-    if (len & 1) {
-        bcd_data[i] &= 0x0f;
-        bcd_data[i] |= data % 10;
+    for (unsigned int i = 0; i < count; i++) {
+        x[i] += a * (current[i] - x[i]);
     }
 }
-
-void to_bcd_be(uint8_t bcd_data[], uint64_t data, uint8_t len) {
-    int16_t i;
-
-    for (i = (len / 2); i >= 0; i--) {
-        uint8_t a = data % 10;
-
-        data /= 10;
-        a |= (data % 10) << 4;
-        data /= 10;
-        bcd_data[i] = a;
-    }
-
-    if (len & 1) {
-        bcd_data[i] &= 0x0f;
-        bcd_data[i] |= data % 10;
-    }
-
-}
-
-uint64_t from_bcd(const uint8_t bcd_data[], uint8_t len) {
-    int16_t     i;
-    uint64_t    data = 0;
-
-    if (len & 1) {
-        data = bcd_data[len / 2] & 0x0F;
-    }
-
-    for (i = (len / 2) - 1; i >= 0; i--) {
-        data *= 10;
-        data += bcd_data[i] >> 4;
-        data *= 10;
-        data += bcd_data[i] & 0x0F;
-    }
-
-    return data;
-}
-
-uint64_t from_bcd_be(const uint8_t bcd_data[], uint8_t len) {
-    int16_t     i = 0;
-    uint64_t    data = 0;
-
-    if (len & 1) {
-        data = bcd_data[0] & 0x0F;
-        i++;
-    }
-
-    for (; i <= (len / 2); i++) {
-        data *= 10;
-        data += bcd_data[i] >> 4;
-        data *= 10;
-        data += bcd_data[i] & 0x0F;
-    }
-
-    return data;
-}
-
-
-int loop_modes(int16_t dir, int mode, uint64_t modes, int max_val) {
-    while (1) {
-        if (dir > 0) {
-            if (mode == max_val) {
-                mode = 0;
-            } else {
-                mode++;
-            }
-        } else {
-            if (dir < 0)
-            {
-                if (mode == 0) {
-                    mode = max_val;
-                } else {
-                    mode--;
-                }
-            }
-        }
-        if (modes & (1LL << mode)) {
-            break;
-        }
-        if (dir == 0)
-        {
-            if (mode == max_val) {
-                mode = 0;
-            } else {
-                mode++;
-            }
-        }
-    }
-    return mode;
-}
-
-int sign(int x) {
-    return (x > 0) - (x < 0);
-}
-
-// Window rms
-
-struct wrms_s {
-    windowf window;
-    size_t size;
-    size_t delay;
-    int16_t remain;
-};
-
-wrms_t wrms_create(size_t n, size_t delay) {
-    wrms_t wr = (wrms_t) malloc(sizeof(struct wrms_s));
-    // window size
-    wr->size = n;
-    // step size
-    wr->delay = delay;
-    wr->remain = wr->delay;
-    wr->window = windowf_create(n);
-    return wr;
-}
-
-void wrms_destroy(wrms_t wr) {
-    windowf_destroy(wr->window);
-    free(wr);
-}
-
-size_t wrms_size(wrms_t wr) {
-    return wr->size;
-}
-
-size_t wrms_delay(wrms_t wr) {
-    return wr->delay;
-}
-
-void wrms_pushcf(wrms_t wr, cfloat x) {
-    if (wr->remain == 0) {
-        wr->remain = wr->delay;
-    }
-    wr->remain--;
-    float x_db = 10.0f * log10f(std::abs(x));
-    if (x_db < -121.0f) {
-        x_db = -121.0f;
-    }
-    windowf_push(wr->window, x_db);
-}
-
-bool wrms_ready(wrms_t wr) {
-    return wr->remain == 0;
-}
-
-float wrms_get_val(wrms_t wr) {
-    float * r;
-    windowf_read(wr->window, &r);
-    float rms = 0.0;
-    for (uint8_t i = 0; i < wr->size; i++) {
-        rms += r[i];
-    }
-    rms = rms / wr->size;
-    return rms;
-}
-
-size_t argmax(float * x, size_t n) {
-    float max = -INFINITY;
-    size_t pos = 0;
-    for (size_t i = 0; i < n; i++)
-    {
-        if (x[i] > max) {
-            max = x[i];
-            pos = i;
-        }
-    }
-    return pos;
-}
-
 
 char * util_canonize_callsign(const char * callsign, bool strip_slashes) {
     if (!callsign) {
@@ -328,4 +125,46 @@ void sleep_usec(uint32_t msec) {
             break; // Some other error; bail out.
     }
     errno = olderrno;
+}
+
+int32_t util_compare_version(x6100_base_ver_t a, x6100_base_ver_t b) {
+    int ret;
+    if ((ret = COMPARE(a.major, b.major)) == 0) {
+        if ((ret = COMPARE(a.minor, b.minor)) == 0) {
+            if ((ret = COMPARE(a.patch, b.patch)) == 0) {
+                ret = COMPARE(a.rev, b.rev);
+            }
+        }
+    }
+    return ret;
+}
+
+cfg_ctrl_t loop_modes(int16_t dir, cfg_ctrl_t mode, const uint64_t mask, const std::vector<cfg_ctrl_t> all_modes) {
+    std::vector<cfg_ctrl_t> enabled;
+    std::vector<cfg_ctrl_t> filtered;
+    auto cond = [mask, mode](cfg_ctrl_t m) { return ((1LL << m) & mask); };
+    std::copy_if(all_modes.begin(), all_modes.end(), std::back_inserter(enabled), cond);
+
+    if (enabled.size() == 0) {
+        return all_modes[0];
+    }
+
+    if (dir >= 0) {
+        int mode_int = mode;
+        if (dir > 0) {
+            mode_int++;
+        }
+        auto cond = [mask, mode_int](cfg_ctrl_t m) { return m >= mode_int; };
+        std::copy_if(enabled.begin(), enabled.end(), std::back_inserter(filtered), cond);
+        std::sort(filtered.begin(), filtered.end());
+        filtered.push_back(enabled[0]);
+        mode = filtered[0];
+    } else {
+        auto cond = [mask, mode](cfg_ctrl_t m) { return m < mode; };
+        std::copy_if(enabled.begin(), enabled.end(), std::back_inserter(filtered), cond);
+        std::sort(filtered.rbegin(), filtered.rend());
+        filtered.push_back(enabled.back());
+        mode = filtered[0];
+    }
+    return mode;
 }

@@ -28,6 +28,13 @@ void ftx_worker_free();
 /// @brief Reset state before receiving new time slot
 void ftx_worker_reset();
 
+/**
+ * Own callsign, kept in the callsign hash table so a reply to a
+ * non-standard call ("<KF0QGT/6Y> W1ABC -05") decodes. Set before
+ * ftx_worker_init().
+ */
+void ftx_worker_set_own_call(const char *call);
+
 /// @brief Generate audio samples for TX
 /// @param[in] text message to send
 /// @param[in] signal_freq base signal frequency
@@ -41,7 +48,7 @@ bool ftx_worker_generate_tx_samples(const char *text, const uint16_t signal_freq
 /// @brief Process RX audio samples
 /// @param[in] samples audio samples
 /// @param[in] n_samples count of samples
-void ftx_worker_put_rx_samples(float complex *samples, uint32_t n_samples);
+void ftx_worker_put_rx_samples(float *samples, uint32_t n_samples);
 
 /// @brief Decode messages
 /// @param[in] msg_cb callback for decoded messages

@@ -4,13 +4,14 @@
 #define DEFAULT_SNR 100
 
 extern "C" {
-#include "../qth/qth.h"
-#include "string.h"
-#include "utils.h"
+    #include "../qth/qth.h"
+    #include "string.h"
+    #include "utils.h"
 }
 
 static std::string make_answer_text(ftx_msg_type_t last_rx_type, std::string remote_callsign,
-                                    std::string local_callsign, const int local_snr, std::string grid);
+                                    std::string local_callsign, const int local_snr, std::string grid,
+                                    bool local_std);
 
 std::vector<std::string> split_text(std::string text) {
     std::vector<std::string> tokens;
@@ -63,8 +64,13 @@ bool Candidate::is_finished() {
     return (_last_rx_type == FTX_MSG_TYPE_73) || (_last_rx_type == FTX_MSG_TYPE_RR73);
 }
 
-std::string Candidate::get_tx_text(std::string local_callsign, std::string local_qth) {
-    std::string answer = make_answer_text(_last_rx_type, _remote_callsign, local_callsign, _local_snr, local_qth);
+bool Candidate::can_be_saved() {
+    return (!_remote_callsign.empty()) && (_rcvd_snr != DEFAULT_SNR) && (_sent_snr != DEFAULT_SNR) && !_saved;
+}
+
+std::string Candidate::get_tx_text(std::string local_callsign, std::string local_qth, bool local_std) {
+    std::string answer =
+        make_answer_text(_last_rx_type, _remote_callsign, local_callsign, _local_snr, local_qth, local_std);
     if ((_last_rx_type == FTX_MSG_TYPE_GRID) || (_last_rx_type == FTX_MSG_TYPE_REPORT)) {
         _sent_snr = _local_snr;
     }
@@ -72,12 +78,13 @@ std::string Candidate::get_tx_text(std::string local_callsign, std::string local
 }
 
 void Candidate::save_qso(save_qso_cb_t save_qso_cb) {
-    if ((!_remote_callsign.empty()) && (_rcvd_snr != DEFAULT_SNR) && (_sent_snr != DEFAULT_SNR) && !_saved)
+    if (save_qso_cb && can_be_saved()) {
         save_qso_cb(_remote_callsign.c_str(), _grid.c_str(), _rcvd_snr, _sent_snr);
         _saved = true;
+    }
 }
 
-FTxQsoProcessor::FTxQsoProcessor(std::string local_callsign, std::string local_qth, save_qso_cb_t save_qso_cb) {
+FTxQsoProcessor::FTxQsoProcessor(std::string local_callsign, std::string local_qth, save_qso_cb_t save_qso_cb, int max_repeats) {
     _local_callsign = local_callsign;
     if (local_qth.size() > 4) {
         _local_qth = local_qth.substr(0, 4);
@@ -85,6 +92,7 @@ FTxQsoProcessor::FTxQsoProcessor(std::string local_callsign, std::string local_q
         _local_qth = local_qth;
     }
     _save_qso_cb = save_qso_cb;
+    _max_repeats = max_repeats;
 }
 
 FTxQsoProcessor::~FTxQsoProcessor() {
@@ -92,6 +100,18 @@ FTxQsoProcessor::~FTxQsoProcessor() {
         delete _cur_candidate;
     if (_next_candidate != NULL)
         delete _next_candidate;
+}
+
+/* A signal report as FT8 and FT4 send it: a sign and one to three digits ("+05", "-12"). Free text can put anything
+ * where the report goes ("A B +" is a valid free-text frame anyone can send): a bare sign, or a sign and letters,
+ * reached std::stoi, which threw std::invalid_argument on the decoder thread, where nothing catches it, and the GUI
+ * ended (std::terminate). Three digits at most keep std::stoi far inside an int. */
+static bool is_report(const std::string &s) {
+    if (s.size() < 2 || s.size() > 4 || (s[0] != '+' && s[0] != '-')) return false;
+    for (size_t i = 1; i < s.size(); i++) {
+        if (s[i] < '0' || s[i] > '9') return false;
+    }
+    return true;
 }
 
 void FTxQsoProcessor::add_rx_text(std::string text, const int snr, ftx_msg_meta_t *meta, ftx_tx_msg_t *tx_msg) {
@@ -102,7 +122,11 @@ void FTxQsoProcessor::add_rx_text(std::string text, const int snr, ftx_msg_meta_
 
     std::vector<std::string> tokens = split_text(text);
 
-    if ((tokens.size() >= 5) && (text.find(';') != text.npos)) {
+    if (tokens.empty()) {
+        return;
+    }
+
+    if ((tokens.size() >= 5) && (text.find("RR73;") != text.npos)) {
         // "A2AA RR73; R2RFE <RP79AA> +05"
         std::vector<std::string> new_tokens;
         if (tokens[0] == _local_callsign) {
@@ -117,12 +141,18 @@ void FTxQsoProcessor::add_rx_text(std::string text, const int snr, ftx_msg_meta_
         tokens = new_tokens;
     }
 
-    for (auto it = tokens.begin(); it != tokens.end(); it++) {
-        if (it->at(0) == '<') {
-            *it = it->substr(1, it->length() - 2);
+    for (auto &token : tokens) {
+        if (!token.empty() && token[0] == '<') {
+            token = token.substr(1, token.length() - 2);
         }
     }
 
+    /* A hashed call not heard yet ("<...>") can't be a station to work */
+    for (size_t i = 1; i < tokens.size(); i++) {
+        if (tokens[i] == "...") {
+            return;
+        }
+    }
 
     if (tokens[0] == "CQ") {
         process_cq(meta, tokens, snr);
@@ -131,9 +161,9 @@ void FTxQsoProcessor::add_rx_text(std::string text, const int snr, ftx_msg_meta_
             process_73(meta, tokens, snr, *tx_msg);
         } else if ((tokens[2] == "RRR") || (tokens[2] == "RR73")) {
             process_rr73(meta, tokens, snr, *tx_msg);
-        } else if ((tokens[2][0] == 'R') && ((tokens[2][1] == '+') || (tokens[2][1] == '-'))) {
+        } else if ((tokens[2][0] == 'R') && is_report(tokens[2].substr(1))) {
             process_r_report(meta, tokens, snr, *tx_msg);
-        } else if ((tokens[2][0] == '+') || (tokens[2][0] == '-')) {
+        } else if (is_report(tokens[2])) {
             process_report(meta, tokens, snr, *tx_msg);
         } else if (qth_grid_check(tokens[2].c_str())) {
             process_grid(meta, tokens, snr, *tx_msg);
@@ -157,8 +187,8 @@ void FTxQsoProcessor::process_grid(ftx_msg_meta_t *meta, std::vector<std::string
             (*candidate_to_update)->set_local_snr(snr);
             (*candidate_to_update)->set_grid(grid);
             if ((*candidate_to_update == _cur_candidate) && _auto) {
-                tx_msg.repeats = -1;
-                strcpy(tx_msg.msg, _cur_candidate->get_tx_text(_local_callsign, _local_qth).c_str());
+                tx_msg.repeats = _max_repeats;
+                strcpy(tx_msg.msg, _cur_candidate->get_tx_text(_local_callsign, _local_qth, _local_std).c_str());
             }
         }
     }
@@ -180,8 +210,8 @@ void FTxQsoProcessor::process_report(ftx_msg_meta_t *meta, std::vector<std::stri
             (*candidate_to_update)->set_local_snr(snr);
             (*candidate_to_update)->set_rcvd_snr(rcvd_snr);
             if ((*candidate_to_update == _cur_candidate) && _auto) {
-                tx_msg.repeats = -1;
-                strcpy(tx_msg.msg, _cur_candidate->get_tx_text(_local_callsign, _local_qth).c_str());
+                tx_msg.repeats = _max_repeats;
+                strcpy(tx_msg.msg, _cur_candidate->get_tx_text(_local_callsign, _local_qth, _local_std).c_str());
             }
         }
     }
@@ -204,7 +234,7 @@ void FTxQsoProcessor::process_r_report(ftx_msg_meta_t *meta, std::vector<std::st
             _cur_candidate->save_qso(_save_qso_cb);
             if (_auto) {
                 tx_msg.repeats = 1;
-                strcpy(tx_msg.msg, _cur_candidate->get_tx_text(_local_callsign, _local_qth).c_str());
+                strcpy(tx_msg.msg, _cur_candidate->get_tx_text(_local_callsign, _local_qth, _local_std).c_str());
             }
         }
     }
@@ -224,7 +254,7 @@ void FTxQsoProcessor::process_rr73(ftx_msg_meta_t *meta, std::vector<std::string
             _cur_candidate->save_qso(_save_qso_cb);
             if (_auto) {
                 tx_msg.repeats = 1;
-                strcpy(tx_msg.msg, _cur_candidate->get_tx_text(_local_callsign, _local_qth).c_str());
+                strcpy(tx_msg.msg, _cur_candidate->get_tx_text(_local_callsign, _local_qth, _local_std).c_str());
             }
         }
     }
@@ -245,7 +275,7 @@ void FTxQsoProcessor::process_73(ftx_msg_meta_t *meta, std::vector<std::string> 
                 _next_candidate = NULL;
                 if (_auto) {
                     tx_msg.repeats = 1;
-                    strcpy(tx_msg.msg, _cur_candidate->get_tx_text(_local_callsign, _local_qth).c_str());
+                    strcpy(tx_msg.msg, _cur_candidate->get_tx_text(_local_callsign, _local_qth, _local_std).c_str());
                 }
             } else {
                 _cur_candidate = NULL;
@@ -270,6 +300,10 @@ void FTxQsoProcessor::process_cq(ftx_msg_meta_t *meta, std::vector<std::string> 
 
 void FTxQsoProcessor::set_auto(bool val) {
     _auto = val;
+}
+
+void FTxQsoProcessor::set_local_standard(bool val) {
+    _local_std = val;
 }
 
 void FTxQsoProcessor::start_new_slot() {
@@ -301,7 +335,7 @@ void FTxQsoProcessor::start_qso(ftx_msg_meta_t *meta, ftx_tx_msg_t *tx_msg) {
     _cur_candidate->set_local_snr(meta->local_snr);
     _cur_candidate->set_msg_type(type);
 
-    tx_msg->repeats = -1;
+    tx_msg->repeats = _max_repeats;
     switch (type) {
     case FTX_MSG_TYPE_CQ:
     case FTX_MSG_TYPE_GRID:
@@ -319,7 +353,22 @@ void FTxQsoProcessor::start_qso(ftx_msg_meta_t *meta, ftx_tx_msg_t *tx_msg) {
     default:
         break;
     }
-    strcpy(tx_msg->msg, _cur_candidate->get_tx_text(_local_callsign, _local_qth).c_str());
+    strcpy(tx_msg->msg, _cur_candidate->get_tx_text(_local_callsign, _local_qth, _local_std).c_str());
+}
+
+bool FTxQsoProcessor::can_save_qso() {
+    return _cur_candidate && _cur_candidate->can_be_saved();
+}
+
+bool FTxQsoProcessor::force_save_qso() {
+    if (_cur_candidate) {
+        _cur_candidate->save_qso(_save_qso_cb);
+        delete _cur_candidate;
+        _cur_candidate = NULL;
+        return true;
+    } else {
+        return false;
+    }
 }
 
 Candidate **FTxQsoProcessor::get_candidate_to_update(std::string call_de) {
@@ -349,12 +398,28 @@ Candidate *FTxQsoProcessor::get_or_create_cur_candidate(std::string remote_calls
     return _cur_candidate;
 }
 
+bool FTxQsoProcessor::has_current() {
+    return _cur_candidate != NULL;
+}
+
+/*
+ * With a non-standard own call (KF0QGT/6Y) the answers follow WSJT-X: the
+ * messages without a report go as type 4, "<W1ABC> KF0QGT/6Y RR73", with
+ * our call in plain text, so a station that has not heard us before learns
+ * it. The reports go as type 1 with our call as a hash, "W1ABC <KF0QGT/6Y>
+ * -05"; there is no grid.
+ */
 static std::string make_answer_text(ftx_msg_type_t last_rx_type, std::string remote_callsign,
-                                    std::string local_callsign, const int local_snr, std::string grid) {
+                                    std::string local_callsign, const int local_snr, std::string grid,
+                                    bool local_std) {
     char answer[35];
     int  len = 0;
     switch (last_rx_type) {
     case FTX_MSG_TYPE_CQ:
+        if (!local_std) {
+            len = snprintf(answer, 35, "<%s> %s", remote_callsign.c_str(), local_callsign.c_str());
+            break;
+        }
         len = snprintf(answer, 35, "%s %s %s", remote_callsign.c_str(), local_callsign.c_str(), grid.c_str());
         break;
     case FTX_MSG_TYPE_GRID:
@@ -364,17 +429,20 @@ static std::string make_answer_text(ftx_msg_type_t last_rx_type, std::string rem
         len = snprintf(answer, 35, "%s %s R%+03d", remote_callsign.c_str(), local_callsign.c_str(), local_snr);
         break;
     case FTX_MSG_TYPE_R_REPORT:
-        len = snprintf(answer, 35, "%s %s RR73", remote_callsign.c_str(), local_callsign.c_str());
+        len = snprintf(answer, 35, local_std ? "%s %s RR73" : "<%s> %s RR73", remote_callsign.c_str(),
+                       local_callsign.c_str());
         break;
     case FTX_MSG_TYPE_RR73:
-        len = snprintf(answer, 35, "%s %s 73", remote_callsign.c_str(), local_callsign.c_str());
+        len = snprintf(answer, 35, local_std ? "%s %s 73" : "<%s> %s 73", remote_callsign.c_str(),
+                       local_callsign.c_str());
         break;
     }
     return std::string(answer, len);
 }
 
-FTxQsoProcessor *ftx_qso_processor_init(const char *local_callsign, const char *qth, save_qso_cb_t save_qso_cb) {
-    return new FTxQsoProcessor(local_callsign, qth, save_qso_cb);
+FTxQsoProcessor *ftx_qso_processor_init(const char *local_callsign, const char *qth, save_qso_cb_t save_qso_cb,
+                                        int max_repeats) {
+    return new FTxQsoProcessor(local_callsign, qth, save_qso_cb, max_repeats);
 }
 
 void ftx_qso_processor_delete(FTxQsoProcessor *p) {
@@ -383,6 +451,10 @@ void ftx_qso_processor_delete(FTxQsoProcessor *p) {
 
 void ftx_qso_processor_set_auto(FTxQsoProcessor *p, bool val) {
     p->set_auto(val);
+}
+
+void ftx_qso_processor_set_local_standard(FTxQsoProcessor *p, bool val) {
+    p->set_local_standard(val);
 }
 
 void ftx_qso_processor_start_new_slot(FTxQsoProcessor *p) {
@@ -400,4 +472,17 @@ void ftx_qso_processor_add_rx_text(FTxQsoProcessor *p, const char *text, const i
 
 void ftx_qso_processor_start_qso(FTxQsoProcessor *p, ftx_msg_meta_t *meta, ftx_tx_msg_t *tx_msg) {
     p->start_qso(meta, tx_msg);
+}
+
+bool ftx_qso_processor_can_save_qso(FTxQsoProcessor *p) {
+    return p->can_save_qso();
+}
+
+bool ftx_qso_processor_force_save_qso(FTxQsoProcessor *p) {
+    return p->force_save_qso();
+}
+
+bool ftx_qso_processor_has_current(FTxQsoProcessor *p) {
+    if (!p) return false;
+    return p->has_current();
 }
