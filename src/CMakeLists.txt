@@ -1,5 +1,9 @@
 add_executable(${PROJECT_NAME})
 
+# X6200 port layer: map the shared x6100_control API onto x6200_control.
+# Must precede the sysroot so <aether_radio/x6100_control/...> resolves here.
+include_directories(BEFORE ${CMAKE_CURRENT_SOURCE_DIR}/port/compat)
+
 # Regression gate: an implicit function declaration is latent UB (the compiler
 # assumes int() and default argument promotions), so treat it as an error for
 # the application sources only. External libraries/submodules are not affected.
