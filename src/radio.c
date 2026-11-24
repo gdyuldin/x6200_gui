@@ -788,7 +788,7 @@ static void on_change_comp_ratio(Subject *subj, void *user_data) {
  * narrows the span further.  The resulting span is pushed to the DSP so
  * frames carry the real width_hz. */
 static void radio_apply_bandwidth(void) {
-    int32_t zoom = cparam_i_get(cfg.mode.zoom());
+    int32_t zoom = param_i_get(cfg.mode.zoom());
     uint8_t fft_dec = 0;
 
     while (zoom > 1 && fft_dec < 3) {
