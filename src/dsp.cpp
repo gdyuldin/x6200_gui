@@ -749,6 +749,59 @@ void dsp_samples(cfloat *buf_samples, uint16_t size, bool tx, uint32_t base_freq
     deliver_frames(tx, base_freq, fft_dec, vary_freq);
 }
 
+/* X6200 flow: the BASE sends an already-computed spectrum (uint8 bins that
+ * radio.c converts to dB, DC-centred order).  There is no FFT to run; resample
+ * the bins to each frame subscriber's nfft and deliver directly.  Mirrors the
+ * pre-merge X6200 path (samples[i] - 126, S-meter from the flow dbm). */
+void dsp_bins(const float *psd_db, uint16_t n, bool tx, uint32_t base_freq, int16_t dbm) {
+    if (!ready || n == 0) {
+        return;
+    }
+
+    /* Level window ignores the outer bins, like the pre-merge path. */
+    uint16_t lo = (n > 16) ? 8 : 0;
+    uint16_t hi = (n > 16) ? (uint16_t)(n - 8) : n;
+    float    mn = psd_db[lo];
+    for (uint16_t i = lo + 1; i < hi; i++) {
+        if (psd_db[i] < mn) {
+            mn = psd_db[i];
+        }
+    }
+    const float min = mn - 30.0f;
+    const float max = min + 48.0f;
+
+    /* S-meter: X6200 reports the signal level directly (dBm) in the flow. */
+    s_meter_db_raw.store((float)dbm);
+    meter_update((float)dbm, cfg.ui.spectrum_beta()->get() * 0.01f);
+
+    std::lock_guard<std::mutex> lock(frame_subs_mutex);
+
+    for (size_t i = 0; i < MAX_FRAME_SUBS; i++) {
+        FrameSub &s = frame_subs[i];
+        if (!s.used || !s.active.load(std::memory_order_acquire)) {
+            continue;
+        }
+
+        float frame_out[s.nfft];
+        for (uint16_t j = 0; j < s.nfft; j++) {
+            uint32_t src = (uint32_t)j * n / s.nfft;
+            frame_out[j] = psd_db[src];
+        }
+
+        const dsp_frame_t frame = {
+            .psd_db    = frame_out,
+            .size      = s.nfft,
+            .tx        = tx,
+            .base_freq = base_freq,
+            .width_hz  = FULL_BW_HZ,
+            .fft_dec   = 0,
+            .min       = min,
+            .max       = max,
+        };
+        s.cb(&frame, s.ud);
+    }
+}
+
 static void set_spectrum_factor(uint8_t factor) {
     if (factor == spectrum_factor) {
         return;

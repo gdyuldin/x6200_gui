@@ -17,7 +17,7 @@
 #include <pthread.h>
 #include <string.h>
 
-#include <aether_radio/x6100_control/low/flow.h>
+#include <aether_radio/x6200_control/low/flow.h>
 #include <aether_radio/x6100_control/low/gpio.h>
 
 #include "audio.h"
@@ -63,11 +63,6 @@
 /**********************
  *      TYPEDEFS
  **********************/
-
-typedef enum {
-    x6100_flow_fp32 = 0,
-    x6100_flow_bf16,
-} x6100_flow_fmt_t;
 
 /**********************
  *  STATIC PROTOTYPES
@@ -116,7 +111,7 @@ static pthread_mutex_t  control_mux;
 static pthread_t        radio_pthread;
 static bool             radio_pthread_started = false;
 
-static x6100_flow_t    *pack;
+static x6200_flow_t    *pack;
 static x6100_base_ver_t base_ver;
 static int8_t           audio_in_lvl;
 
@@ -226,7 +221,7 @@ void radio_init() {
 
     x6100_gpio_set(x6100_pin_morse_key, 1);     /* Morse key off */
 
-    if (!x6100_flow_init())
+    if (!x6200_flow_init())
         return;
     uint8_t cnt = 0;
     while (!x6100_control_init()) {
@@ -249,7 +244,7 @@ void radio_start() {
         x6100_control_if_shift_set(false);
     }
 
-    pack = malloc(sizeof(x6100_flow_t));
+    pack = malloc(sizeof(x6200_flow_t));
 
     subject_subscribe_and_notify((Subject*)cfg.band.vfoa_freq(), on_vfo_freq_change, (void*)X6100_VFO_A);
     subject_subscribe_and_notify((Subject*)cfg.band.vfob_freq(), on_vfo_freq_change, (void*)X6100_VFO_B);
@@ -856,7 +851,7 @@ static bool radio_tick() {
 
     int32_t d = now_time - prev_time;
 
-    if (x6100_flow_read(pack)) {
+    if (x6200_flow_read(pack)) {
         prev_time = now_time;
 
         static uint8_t delay;
@@ -888,61 +883,18 @@ static bool radio_tick() {
                 scheduler_msg_send(MSG_LOW_POWER, (void*)(uintptr_t)low_power);
             }
         }
-        flow_info_t flow_info = pack->flow_info;
+        /* X6200: the BASE already sends a computed spectrum (uint8 bins,
+         * DC-centred). Convert to dB and hand it straight to the DSP pipeline;
+         * no FFT is run. The S-meter level comes from the flow dbm. */
+        float bins[RADIO_SAMPLES];
 
-        uint32_t base_freq = 0;
-        uint8_t fft_dec = 0;
-        /*
-        On patched:
-            RX:
-                SSB: base_freq = fg_freq - if_shift + rit
-                CW: base_freq = fg_freq - key_tone - if_shift + rit
-                CWR: base_freq = fg_freq + key_tone - if_shift + rit
-                AM: base_freq = fg_freq - 100 + rit
-                FM: base_freq = fg_freq - 200 + rit
-            TX:
-                SSB: base_freq = fg_freq + xit
-                CW: base_freq = fg_freq + xit
-
-            On OEM: base_freq = 0
-        */
-        if (base_ver.rev >= 8) {
-            base_freq = flow_info.lo_freq;
-            fft_dec = 1U << flow_info.fft_dec;
+        for (uint16_t i = 0; i < RADIO_SAMPLES; i++) {
+            bins[i] = (float)pack->samples[i] - 126.0f;
         }
 
-        cfloat *flow_samples = (cfloat*)((char *)pack + offsetof(x6100_flow_t, samples));
-        cfloat *samples;
-        size_t n_samples;
+        int16_t dbm = -(int16_t)pack->dbm + 4;
 
-        if (base_ver.rev >= 8) {
-            if (flow_info.flow_fmt == x6100_flow_fp32) {
-                samples = flow_samples;
-                n_samples = RADIO_SAMPLES;
-            } else if (flow_info.flow_fmt == x6100_flow_bf16) {
-                n_samples = RADIO_SAMPLES * 2;
-                uint16_t *u16_flow_samples = (uint16_t*)flow_samples;
-                uint32_t *u32_samples_buf = (uint32_t*)samples_buf;
-                for (size_t i = 0; i < n_samples * 2; i+=4) {
-                    u32_samples_buf[i] = (uint32_t)u16_flow_samples[i] << 16;
-                    u32_samples_buf[i+1] = (uint32_t)u16_flow_samples[i+1] << 16;
-                    u32_samples_buf[i+2] = (uint32_t)u16_flow_samples[i+2] << 16;
-                    u32_samples_buf[i+3] = (uint32_t)u16_flow_samples[i+3] << 16;
-                }
-                samples = samples_buf;
-            }
-        } else {
-            samples = flow_samples;
-            n_samples = RADIO_SAMPLES;
-        }
-        // printf("%d from %d, freq: %d, vary_freq: %d\n", flow_info->flow_seq_n, seq_total, base_freq, vary_freq);
-        // union {
-        //     uint32_t i;
-        //     float f;
-        // } fuint = {flow_info->_pad2};
-        // printf("max signal: %g\n", fuint.f);
-        // printf("audio mul: %.*g\n", fuint.f);
-        dsp_samples(samples, n_samples, pack->flag.tx, base_freq, flow_info.vary_freq, fft_dec);
+        dsp_bins(bins, RADIO_SAMPLES, pack->flag.tx, 0, dbm);
 
         switch (state) {
             case RADIO_RX:
@@ -1063,7 +1015,7 @@ static bool radio_tick() {
         if (d > FLOW_RESTART_TIMEOUT) {
             LV_LOG_WARN("Flow reset");
             prev_time = now_time;
-            x6100_flow_restart();
+            x6200_flow_restart();
             dsp_reset();
         }
         return true;

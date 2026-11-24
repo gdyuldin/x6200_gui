@@ -16,7 +16,7 @@ target_include_directories(cat_core PRIVATE
     ${PROJECT_SOURCE_DIR}/src
 )
 
-target_link_libraries(cat_core PUBLIC cfg lvgl aether_x6100_control)
+target_link_libraries(cat_core PUBLIC cfg lvgl aether_x6200_control)
 
 # CAT transport: UART/Bluetooth poll loop and dispatcher. Application-level
 # glue; cat.h is its public header.
