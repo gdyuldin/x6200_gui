@@ -51,6 +51,8 @@ void dsp_init();
 void dsp_samples(cfloat *buf_samples, uint16_t size, bool tx, uint32_t base_freq, bool vary_freq, uint8_t fft_dec);
 /* X6200: deliver an already-computed spectrum (dB bins) to the frame subscribers. */
 void dsp_bins(const float *psd_db, uint16_t n, bool tx, uint32_t base_freq, int16_t dbm);
+/* X6200: set the real span (fft_dec 0..3 = 384/192/96/48 kHz, halved per cw_zoom). */
+void dsp_set_bandwidth(uint8_t fft_dec, uint8_t cw_zoom);
 void dsp_reset();
 
 float dsp_get_s_meter_db();

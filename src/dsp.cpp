@@ -70,6 +70,10 @@ static bool fw_dc_blocker = false;  // BASE firmware performs a DC blocker on IQ
 static uint8_t spectrum_factor = 1;
 static float   zoom_level_offset = 0.0f;
 
+/* X6200: real span of the spectrum bins the BASE sends, set from radio.c
+ * (fft_dec width, further narrowed by fft_zoom_cw in CW/CWR). */
+static uint32_t bins_width_hz = FULL_BW_HZ;
+
 static float auto_min = S_MIN;
 static float auto_max = S9_40;
 
@@ -749,6 +753,18 @@ void dsp_samples(cfloat *buf_samples, uint16_t size, bool tx, uint32_t base_freq
     deliver_frames(tx, base_freq, fft_dec, vary_freq);
 }
 
+/* X6200 bandwidth: fft_dec 0..3 = 384/192/96/48 kHz, further halved by each
+ * fft_zoom_cw step (CW/CWR).  Called from radio.c whenever the span changes. */
+void dsp_set_bandwidth(uint8_t fft_dec, uint8_t cw_zoom) {
+    if (fft_dec > 3) {
+        fft_dec = 3;
+    }
+    if (cw_zoom > 3) {
+        cw_zoom = 3;
+    }
+    bins_width_hz = (384000u >> fft_dec) >> cw_zoom;
+}
+
 /* X6200 flow: the BASE sends an already-computed spectrum (uint8 bins that
  * radio.c converts to dB, DC-centred order).  There is no FFT to run; resample
  * the bins to each frame subscriber's nfft and deliver directly.  Mirrors the
@@ -793,7 +809,7 @@ void dsp_bins(const float *psd_db, uint16_t n, bool tx, uint32_t base_freq, int1
             .size      = s.nfft,
             .tx        = tx,
             .base_freq = base_freq,
-            .width_hz  = FULL_BW_HZ,
+            .width_hz  = bins_width_hz,
             .fft_dec   = 0,
             .min       = min,
             .max       = max,

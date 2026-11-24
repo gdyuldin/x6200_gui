@@ -60,6 +60,10 @@
 
 #define WITH_RADIO_LOCK(fn) radio_lock(); fn; radio_unlock();
 
+/* Extra fft_zoom_cw exponent applied in CW/CWR on top of fft_dec (halves the
+ * span each step).  Tunable; 0 disables the CW narrowing. */
+#define RADIO_CW_EXTRA_ZOOM 1
+
 /**********************
  *      TYPEDEFS
  **********************/
@@ -87,6 +91,7 @@ static void on_atu_network_change(Subject *subj, void *user_data);
 static void on_change_comp_ratio(Subject *subj, void *user_data);
 static void base_control_command(Subject *subj, void *user_data);
 static void on_fw_zoom_change(Subject *subj, void *user_data);
+static void on_cur_mode_bw_change(Subject *subj, void *user_data);
 
 static void on_change_float(Subject *subj, void *user_data);
 static void on_change_uint32(Subject *subj, void *user_data);
@@ -280,6 +285,9 @@ void radio_start() {
     subject_subscribe((Subject*)cfg.filter.high(), on_high_filter_change, NULL);
     subject_subscribe_and_notify((Subject*)cfg.cur.mode(), on_high_filter_change, NULL);
 
+    /* X6200 bandwidth follows the mode (CW/CWR get extra fft_zoom_cw). */
+    subject_subscribe_and_notify((Subject*)cfg.cur.mode(), on_cur_mode_bw_change, NULL);
+
     subject_subscribe_and_notify((Subject*)cfg.volume(), on_volume_change, NULL);
     subject_subscribe_and_notify((Subject*)cfg.squelch(), on_change_uint8, x6100_control_sql_set);
     subject_subscribe_and_notify((Subject*)cfg.pwr(), on_change_float, x6100_control_txpwr_set);
@@ -340,9 +348,9 @@ void radio_start() {
     subject_subscribe_and_notify((Subject*)cfg.dsp.nr(), on_change_uint8, x6100_control_nr_set);
     subject_subscribe_and_notify((Subject*)cfg.dsp.nr_level(), on_change_uint8, x6100_control_nr_level_set);
 
-    if ((util_compare_version(base_ver, (x6100_base_ver_t){1, 1, 9, 0}) >= 0) || (base_ver.rev >= 8)) {
-        subject_subscribe_and_notify((Subject*)cfg.mode.zoom(), on_fw_zoom_change, NULL);
-    }
+    // X6200: the span is driven directly through x6200_control_fft_dec_set
+    // (see radio_apply_bandwidth).  No X6100 BASE-version gate.
+    subject_subscribe_and_notify((Subject*)cfg.mode.zoom(), on_fw_zoom_change, NULL);
 
     x6100_control_charger_set(param_i_get(cfg.radio.charger()) == RADIO_CHARGER_ON);
     x6100_control_bias_drive_set(BIAS_DRIVE_DEFAULT);
@@ -775,14 +783,41 @@ static void on_change_comp_ratio(Subject *subj, void *user_data) {
     }
 }
 
-static void on_fw_zoom_change(Subject *subj, void *user_data) {
-    uint8_t zoom = subject_i_get((SubjectInt*)subj);
-    uint8_t val = 0;
-    while (zoom > 1) {
-        val++;
+/* X6200 bandwidth: fft_dec 0..3 = 384/192/96/48 kHz.  The UX "zoom"
+ * (1/2/4/8) selects the fft_dec level; in CW/CWR an extra fft_zoom_cw
+ * narrows the span further.  The resulting span is pushed to the DSP so
+ * frames carry the real width_hz. */
+static void radio_apply_bandwidth(void) {
+    int32_t zoom = cparam_i_get(cfg.mode.zoom());
+    uint8_t fft_dec = 0;
+
+    while (zoom > 1 && fft_dec < 3) {
+        fft_dec++;
         zoom >>= 1;
     }
-    WITH_RADIO_LOCK(x6100_control_fftdec_set(val));
+
+    x6100_mode_t mode = cparam_i_get(cfg.cur.mode());
+    bool         cw   = (mode == x6100_mode_cw || mode == x6100_mode_cwr);
+    uint8_t      cw_zoom = cw ? RADIO_CW_EXTRA_ZOOM : 0;
+
+    radio_lock();
+    x6200_control_fft_dec_set(fft_dec);
+    x6200_control_fft_zoom_cw_set(cw_zoom);
+    radio_unlock();
+
+    dsp_set_bandwidth(fft_dec, cw_zoom);
+}
+
+static void on_fw_zoom_change(Subject *subj, void *user_data) {
+    (void) subj;
+    (void) user_data;
+    radio_apply_bandwidth();
+}
+
+static void on_cur_mode_bw_change(Subject *subj, void *user_data) {
+    (void) subj;
+    (void) user_data;
+    radio_apply_bandwidth();
 }
 
 static void on_if_shift_change(Subject *subj, void *user_data) {
