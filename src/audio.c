@@ -69,7 +69,7 @@ void audio_init() {
     pa_threaded_mainloop_start(mloop);
 
     mlapi = pa_threaded_mainloop_get_api(mloop);
-    ctx = pa_context_new(mlapi, "X6100 GUI");
+    ctx = pa_context_new(mlapi, "X6200 GUI");
 
     pa_threaded_mainloop_lock(mloop);
     pa_context_set_state_callback(ctx, on_state_change, NULL);
@@ -83,7 +83,7 @@ void audio_init() {
     LV_LOG_USER("Conected");
 
     /* Default player */
-    default_player.stream = player_stream_create(AUDIO_PLAY_RATE, 1, "X6100 GUI default player");
+    default_player.stream = player_stream_create(AUDIO_PLAY_RATE, 1, "X6200 GUI default player");
     if (!default_player.stream) {
         LV_LOG_ERROR("pa_stream_connect_playback() failed: %s", pa_strerror(pa_context_errno(ctx)));
     } else {
@@ -108,7 +108,7 @@ void audio_init() {
     spec.rate = AUDIO_CAPTURE_RATE,
     attr.fragsize = attr.tlength = pa_usec_to_bytes(AUDIO_RATE_MS * PA_USEC_PER_MSEC, &spec);
 
-    capture_stm = pa_stream_new(ctx, "X6100 GUI Capture", &spec, NULL);
+    capture_stm = pa_stream_new(ctx, "X6200 GUI Capture", &spec, NULL);
 
     pa_threaded_mainloop_lock(mloop);
     pa_stream_set_read_callback(capture_stm, read_callback, NULL);
@@ -193,7 +193,7 @@ static pa_stream *player_stream_create(uint32_t sample_rate, uint32_t ch, const 
 audio_player_t *audio_create_player(uint32_t sample_rate, uint32_t ch) {
     audio_player_t *player = malloc(sizeof(audio_player_t));
     if (!player) return NULL;
-    player->stream = player_stream_create(sample_rate, ch, "X6100 GUI player");
+    player->stream = player_stream_create(sample_rate, ch, "X6200 GUI player");
     if (!player->stream) {
         LV_LOG_ERROR("pa_stream_connect_playback() failed: %s", pa_strerror(pa_context_errno(ctx)));
         return NULL;
@@ -236,7 +236,7 @@ audio_player_t *audio_create_player_on(const char *device, uint32_t sample_rate,
     if (!player) return NULL;
 
     pa_threaded_mainloop_lock(mloop);
-    stream = pa_stream_new(ctx, "X6100 GUI BT player", &spec, NULL);
+    stream = pa_stream_new(ctx, "X6200 GUI BT player", &spec, NULL);
     if (!stream ||
         pa_stream_connect_playback(stream, device, &attr,
                                    PA_STREAM_DONT_MOVE | PA_STREAM_ADJUST_LATENCY, NULL, NULL) < 0) {
@@ -483,7 +483,7 @@ static void record_monitor_setup() {
     attr.fragsize  = sizeof(float); /* request one peak value per fragment */
     attr.maxlength = (uint32_t)-1;
 
-    monitor_stm = pa_stream_new(ctx, "X6100 GUI Monitor", &spec, NULL);
+    monitor_stm = pa_stream_new(ctx, "X6200 GUI Monitor", &spec, NULL);
 
     pa_threaded_mainloop_lock(mloop);
     pa_stream_set_read_callback(monitor_stm, monitor_cb, NULL);

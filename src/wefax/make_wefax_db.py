@@ -6,7 +6,7 @@ Xiegu X6100 - WEFAX stations and schedules from a saved copy of weatherfax.com.
 
   wget -r -l 1 -e robots=off --reject-regex '\\.(png|jpe?g|gif|pdf|css|js|svg|webp|woff2?)' \
        https://weatherfax.com/stations/
-  python3 make_wefax_db.py weatherfax.com rootfs/usr/share/x6100/wefax_stations.txt
+  python3 make_wefax_db.py weatherfax.com rootfs/usr/share/x6200/wefax_stations.txt
 
 Output (ASCII, '|' separated, one record per line):
   S|country|place|callsign|freq[:call] freq ...|note  a station (call: per-frequency callsign)

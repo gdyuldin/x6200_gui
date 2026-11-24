@@ -230,7 +230,7 @@ bool adif_append(const std::string &path, const LogEntry &e, std::string &err) {
     }
     bool ok = std::fseek(f, 0, SEEK_END) == 0;
     if (ok && std::ftell(f) == 0) {
-        ok = std::fputs("X6100 JS8 log, desktop JS8Call format\n<adif_ver:5>3.1.4 <programid:9>X6100_JS8 <eoh>\n",
+        ok = std::fputs("X6200 JS8 log, desktop JS8Call format\n<adif_ver:5>3.1.4 <programid:9>X6200_JS8 <eoh>\n",
                         f) >= 0;
     }
     ok = ok && std::fputs(adif_record(e).c_str(), f) >= 0;

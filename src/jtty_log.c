@@ -123,7 +123,7 @@ bool jtty_log_save(const jtty_qso_t *q)
     }
 
     if (jtty_log_adif(adif, sizeof(adif), q, my_call, my_grid, pwr) > 0) {
-        adif_rec_append(JTTY_LOG_PATH, "X6100 JTTY log", adif);
+        adif_rec_append(JTTY_LOG_PATH, "X6200 JTTY log", adif);
         ft8_udp_send_qso_logged(q->when, q->call, "", q->dial_hz, "JTTY", "599", "599", "",
                                 q->rcvd, "", my_call, my_grid);
         ft8_udp_send_logged_adif(adif);

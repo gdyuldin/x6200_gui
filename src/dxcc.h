@@ -7,7 +7,7 @@
  *
  *  From AD1C's cty.dat (country-files.com), the file WSJT-X, JTDX and the
  *  contest loggers use. /mnt/cty.dat, when present, is used instead of the
- *  one in the image (/usr/share/x6100/cty.dat), so a newer list can be put
+ *  one in the image (/usr/share/x6200/cty.dat), so a newer list can be put
  *  on the SD card without a new image.
  */
 

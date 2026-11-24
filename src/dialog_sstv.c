@@ -65,7 +65,7 @@
 #define SSTV_SAVE_DEBUG_WAV 0
 #define SSTV_SAVE_DIR "/mnt/sstv"
 #define SSTV_CONF_FILE "/mnt/sstv.conf"   /* 1KO125: denoise=0 off, 1 classic, 2 ML */
-#define SSTV_DNN_FILE  "/usr/share/x6100/sstv_dnn.bin"   /* 1KO125: ML denoiser model */
+#define SSTV_DNN_FILE  "/usr/share/x6200/sstv_dnn.bin"   /* 1KO125: ML denoiser model */
 #define SSTV_IMAGE_H 330
 #define SSTV_IMAGE_W 440
 #define SSTV_IMAGE_X 350

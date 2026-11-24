@@ -238,7 +238,7 @@ static bool mqtt_hello(int fd, const char *me) {
     b[n++]    = 2;              /* clean session */
     b[n++]    = 0;
     b[n++]    = KEEPALIVE_S;
-    snprintf(id, sizeof(id), "X6100_%s_%06x", me, (unsigned)(rand() & 0xffffff));
+    snprintf(id, sizeof(id), "X6200_%s_%06x", me, (unsigned)(rand() & 0xffffff));
     for (char *c = id; *c; c++)
         if (*c == '/') *c = '.';
     n += put_str(b + n, id);

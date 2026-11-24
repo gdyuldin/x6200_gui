@@ -26,7 +26,7 @@ namespace {
 // File format, one message per line (tabs never appear in JS8 text):
 //   id <TAB> utc_ms <TAB> U|R <TAB> from <TAB> to <TAB> path <TAB> text
 // (v1 files, without to and path, still load).
-const char *const HEADER = "# X6100 JS8 inbox v2: id, UTC ms, U(nread)/R(ead), from, to, path, message\n";
+const char *const HEADER = "# X6200 JS8 inbox v2: id, UTC ms, U(nread)/R(ead), from, to, path, message\n";
 
 std::string one_line(const std::string &s) {
     std::string out = s;
@@ -164,7 +164,7 @@ int Inbox::unread() const {
 
 namespace {
 const char *const HELD_HEADER =
-    "# X6100 JS8 held messages v2: id, UTC ms, H(eld)/D(elivered), from, for, path, RETRIEVE MSG sent (ms), "
+    "# X6200 JS8 held messages v2: id, UTC ms, H(eld)/D(elivered), from, for, path, RETRIEVE MSG sent (ms), "
     "fetched by (group), message\n";
 } // namespace
 

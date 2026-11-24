@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.23)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 
-project(x6100_gui)
+project(x6200_gui)
 
 include_directories(.)
 include_directories(third-party/rapidxml)
@@ -52,11 +52,11 @@ else()
                 DESTINATION /
                 USE_SOURCE_PERMISSIONS
         )
-        install(DIRECTORY images DESTINATION share/x6100)
+        install(DIRECTORY images DESTINATION share/x6200)
         # JS8's base map (tools/map_data)
-        install(FILES tools/map_data/js8_map.bin DESTINATION share/x6100/js8)
+        install(FILES tools/map_data/js8_map.bin DESTINATION share/x6200/js8)
         # Callsign -> country for the FT8/FT4 table and JS8's map (AD1C, country-files.com)
-        install(FILES third-party/cty/cty.dat DESTINATION share/x6100)
+        install(FILES third-party/cty/cty.dat DESTINATION share/x6200)
 endif()
 
 

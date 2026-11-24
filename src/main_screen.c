@@ -1355,7 +1355,7 @@ lv_obj_t * main_screen(lv_obj_t *overlay_scr) {
     /* CW tune */
     cw_tune_init(spectrum);
 
-    msg_schedule_text_fmt("X6100 de R1CBU es Others " VERSION);
+    msg_schedule_text_fmt("X6200 de R1CBU es Others " VERSION);
 
     subject_subscribe_delayed_and_notify((Subject*)radio_fg_freq_subj, on_fg_freq_change, NULL);
 

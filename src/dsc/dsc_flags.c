@@ -14,7 +14,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-static const char *const path = "/usr/share/x6100/dsc_flags.bin";
+static const char *const path = "/usr/share/x6200/dsc_flags.bin";
 
 #define HDR_LEN     16
 #define ENTRY_LEN   8

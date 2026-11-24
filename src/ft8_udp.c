@@ -53,7 +53,7 @@ static bool     enabled  = false;
 static bool     running  = false;
 static char     host[64] = "239.255.0.0,gateway";
 static uint16_t port     = 2237;
-static char     wsjt_id[32] = "X6100";
+static char     wsjt_id[32] = "X6200";
 /* Several destinations at once. Multicast is the tidy answer on a normal
  * LAN, but when the phone itself is the access point Android will not
  * hand multicast from its SoftAP interface to local apps - the app joins
@@ -176,7 +176,7 @@ static void qb_send(qbuf_t *b) {
 static void conf_write(void) {
     FILE *f = fopen(CONF_PATH, "w");
     if (!f) return;
-    fprintf(f, "# X6100 WSJT-X UDP broadcaster\n");
+    fprintf(f, "# X6200 WSJT-X UDP broadcaster\n");
     fprintf(f, "# host: one or more targets separated by commas.\n");
     fprintf(f, "#   239.255.0.0  multicast, works on a normal LAN\n");
     fprintf(f, "#   gateway      resolved at start; on a phone hotspot\n");
@@ -384,7 +384,7 @@ void ft8_udp_send_heartbeat(void) {
     qb_header(&b, MSG_HEARTBEAT);
     qb_u32(&b, WSJTX_SCHEMA);      /* max schema we speak */
     qb_str(&b, "2.6.1");           /* version string      */
-    qb_str(&b, "x6100");           /* revision            */
+    qb_str(&b, "x6200");           /* revision            */
     qb_send(&b);
 }
 

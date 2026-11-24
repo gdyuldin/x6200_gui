@@ -27,7 +27,7 @@
 #include <limits.h>
 #include <unistd.h>
 
-#define WEFAX_PP_MODEL    "/usr/share/x6100/wefax_pp.bin"
+#define WEFAX_PP_MODEL    "/usr/share/x6200/wefax_pp.bin"
 #define WEFAX_PP_THREADS  3     /* of the 4 cores: one left to audio and screen */
 
 typedef struct {

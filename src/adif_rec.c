@@ -204,7 +204,7 @@ bool adif_rec_append(const char *path, const char *title, const char *record)
         return false;
     }
     if (fresh) {
-        fprintf(f, "%s\n%s", title ? title : "X6100 log", ADIF_HEADER);
+        fprintf(f, "%s\n%s", title ? title : "X6200 log", ADIF_HEADER);
     }
     ok = fputs(record, f) >= 0;
     ok = fflush(f) == 0 && ok;

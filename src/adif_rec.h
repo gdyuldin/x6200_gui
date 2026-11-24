@@ -75,7 +75,7 @@ void   adif_rec_mode_name(adif_rec_t *r, const char *name);
 size_t adif_rec_end(adif_rec_t *r);
 
 /* The header that starts a file and the WSJT-X "Logged ADIF" message. */
-#define ADIF_HEADER "<adif_ver:5>3.1.4 <programid:5>X6100 <eoh>\n"
+#define ADIF_HEADER "<adif_ver:5>3.1.4 <programid:5>X6200 <eoh>\n"
 
 /* Append `record` to the file at `path`, starting a new or empty file
  * with `title` and the header. Written through to the card (fsync): a

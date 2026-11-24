@@ -15,8 +15,8 @@
 #define SSTV_PICS_DIR         SSTV_DIR "/tx_pics"
 #define SSTV_TEXT_DIR         SSTV_DIR "/tx_text"
 #define SSTV_MARKER           SSTV_DIR "/.resources-v1"
-#define SSTV_DEFAULT_PICS_DIR "/usr/share/x6100/sstv/tx_pics"
-#define SSTV_DEFAULT_TEXT_DIR "/usr/share/x6100/sstv/tx_text"
+#define SSTV_DEFAULT_PICS_DIR "/usr/share/x6200/sstv/tx_pics"
+#define SSTV_DEFAULT_TEXT_DIR "/usr/share/x6200/sstv/tx_text"
 
 static const char *const default_pics[] = {
     "defaultpic1.png", "defaultpic2.png", "defaultpic3.png", "defaultpic4.png"

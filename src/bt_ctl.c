@@ -64,7 +64,7 @@ static struct {
     .lock  = PTHREAD_MUTEX_INITIALIZER,
     .cond  = PTHREAD_COND_INITIALIZER,
     .state = BT_CTL_OFF,
-    .name  = "X6100",
+    .name  = "X6200",
 };
 
 /* ------------------------------------------------------------------ */

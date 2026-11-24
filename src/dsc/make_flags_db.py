@@ -22,7 +22,7 @@ All integers little endian.  Usage (from the x6100_gui folder), with the
   for f in flag-icons/flags/4x3/*.svg; do
       rsvg-convert -w 128 -h 96 "$f" -o flags/$(basename "$f" .svg).png
   done
-  python3 src/dsc/make_flags_db.py flags/ rootfs/usr/share/x6100/dsc_flags.bin
+  python3 src/dsc/make_flags_db.py flags/ rootfs/usr/share/x6200/dsc_flags.bin
 
 Needs Pillow (pip install pillow).
 """

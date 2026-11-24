@@ -16,7 +16,7 @@
 /* The user's own schedule on the SD card wins; otherwise the firmware's, read
  * in place, so each firmware brings its season's schedule (as /mnt/vosk). */
 #define BROADCAST_FILE         "/mnt/broadcast.csv"
-#define BROADCAST_DEFAULT_FILE "/usr/share/x6100/broadcast.csv"
+#define BROADCAST_DEFAULT_FILE "/usr/share/x6200/broadcast.csv"
 #define LINE_SIZE              1024
 
 /* One line of the CSV while it is parsed */

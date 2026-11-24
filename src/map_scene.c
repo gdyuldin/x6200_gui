@@ -318,10 +318,10 @@ int map_scene_step(const map_scene_t *sc, int sel, int dir) {
 /* ---- The map in an app's window ---- */
 
 #ifndef MAP_DATA_PATH
-#define MAP_DATA_PATH "/usr/share/x6100/js8/js8_map.bin" /* the JS8 map's data (tools/map_data) */
+#define MAP_DATA_PATH "/usr/share/x6200/js8/js8_map.bin" /* the JS8 map's data (tools/map_data) */
 #endif
 #ifndef MAP_CTY_PATH
-#define MAP_CTY_PATH "/usr/share/x6100/cty.dat" /* as FT8's countries (dxcc.c) */
+#define MAP_CTY_PATH "/usr/share/x6200/cty.dat" /* as FT8's countries (dxcc.c) */
 #endif
 #define MAP_CTY_SD_PATH "/mnt/cty.dat" /* a newer list put on the card wins */
 #define REDRAW_MS       1000

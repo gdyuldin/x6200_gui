@@ -498,7 +498,7 @@ static void send_capabilities(void) {
     rad->commoncap = 0x8010;
     uint8_t mac[6] = {0x00, 0x1E, 0xC0, 0xFF, 0xEE, 0x01};
     std::memcpy(rad->macaddress, mac, 6);
-    std::strncpy(rad->name, "X6100", sizeof(rad->name) - 1);
+    std::strncpy(rad->name, "X6200", sizeof(rad->name) - 1);
     rad->civ = LOCAL_ADDRESS;
     rad->baudrate = htonl(19200U);
 
@@ -520,7 +520,7 @@ static void send_conninfo(void) {
     pkt.commoncap    = 0x8010;
     uint8_t mac[6] = {0x00, 0x1E, 0xC0, 0xFF, 0xEE, 0x01};
     std::memcpy(pkt.macaddress, mac, 6);
-    std::strncpy(pkt.name, "X6100", sizeof(pkt.name) - 1);
+    std::strncpy(pkt.name, "X6200", sizeof(pkt.name) - 1);
     pkt.busy    = 0;
     pkt.ipaddress = 0;
 

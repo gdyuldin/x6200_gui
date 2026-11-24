@@ -213,7 +213,7 @@ static void *txmon_main(void *arg) {
 
     while (!atomic_load(&stop_txmon)) {
         if (!pa) {
-            pa = pa_simple_new(NULL, "X6100 GUI waterfall TX", PA_STREAM_RECORD, PLAYBACK ".monitor",
+            pa = pa_simple_new(NULL, "X6200 GUI waterfall TX", PA_STREAM_RECORD, PLAYBACK ".monitor",
                                "Waterfall TX monitor", &spec, NULL, &attr, &err);
             if (!pa) {
                 LV_LOG_WARN("Waterfall: TX monitor: %s", pa_strerror(err));

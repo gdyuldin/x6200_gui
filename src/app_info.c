@@ -157,7 +157,7 @@ static const char *const extras[] = {
 /* credits and licence notice */
 static const char credits_fmt[] =
     H("CREDITS")
-    "%s application for the Xiegu X6100 by Hany El Imam\n"
+    "%s application for the Xiegu X6200 by Hany El Imam\n"
     "www.hanynet.com - github.com/TheMurusTeam\n"
     "Originally from the 1KO125 firmware, part of OpenX6100, based on R1CBU x6100_gui.\n"
     "%s"

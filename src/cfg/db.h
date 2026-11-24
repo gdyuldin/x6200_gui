@@ -505,7 +505,7 @@ extern "C" {
 
 // Path of the application settings database. The legacy file name is kept so
 // existing user configurations are not reset (the rootfs installs the seed
-// database as /usr/share/x6100/params.default.db and copies it here on first
+// database as /usr/share/x6200/params.default.db and copies it here on first
 // boot).
 #define CFG_DB_PATH "/mnt/params.db"
 

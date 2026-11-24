@@ -108,15 +108,15 @@
 #define SAVED_N          10     /* saved messages (Query > Saved messages >) */
 /* <MYVERSION> and the default STATUS send this, so other stations see which
  * firmware answered: OpenX6100's own version (main.h). */
-#define JS8_APP_VERSION  "OpenX6100 JS8 " VERSION /* desktop's is its version number */
+#define JS8_APP_VERSION  "X6200 JS8 " VERSION /* desktop's is its version number */
 #ifndef JS8_LOG_PATH
 #define JS8_LOG_PATH     "/mnt/js8call_log.adi" /* desktop JS8Call's name */
 #endif
 #ifndef JS8_MAP_DATA_PATH
-#define JS8_MAP_DATA_PATH "/usr/share/x6100/js8/js8_map.bin" /* tools/map_data */
+#define JS8_MAP_DATA_PATH "/usr/share/x6200/js8/js8_map.bin" /* tools/map_data */
 #endif
 #ifndef JS8_CTY_PATH
-#define JS8_CTY_PATH     "/usr/share/x6100/cty.dat" /* third-party/cty, the same file FT8's countries use (dxcc.c) */
+#define JS8_CTY_PATH     "/usr/share/x6200/cty.dat" /* third-party/cty, the same file FT8's countries use (dxcc.c) */
 #endif
 #define JS8_CTY_SD_PATH  "/mnt/cty.dat" /* a newer list put on the card wins, as for FT8 */
 #ifndef JS8_HISTORY_PATH
@@ -3344,7 +3344,7 @@ static void compose_open(const char *prefill) {
     } else {
         static const char *const placeholders[EDIT_COUNT] = {
             [0]             = " CALL MESSAGE / @ALLCALL ...",
-            [EDIT_INFO]     = " INFO, e.g. X6100 5W EFHW",
+            [EDIT_INFO]     = " INFO, e.g. X6200 5W EFHW",
             [EDIT_STATUS]   = " STATUS, e.g. PORTABLE QRV",
             [EDIT_GROUPS]   = " Your groups, e.g. @NET @CANADA",
             [EDIT_OPERATOR] = " Operator's call - empty: the station's",

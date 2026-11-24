@@ -17,7 +17,7 @@
 /* the user's copy on the SD card first, then the one installed with the firmware */
 static const char *const paths[] = {
     "/mnt/dsc/ships.bin",
-    "/usr/share/x6100/dsc_ships.bin",
+    "/usr/share/x6200/dsc_ships.bin",
 };
 
 #define HDR_LEN     16

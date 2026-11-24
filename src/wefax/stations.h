@@ -21,7 +21,7 @@ extern "C" {
 #endif
 
 #define WEFAX_DB_FILE           "/mnt/wefax_stations.txt"
-#define WEFAX_DB_DEFAULT_FILE   "/usr/share/x6100/wefax_stations.txt"
+#define WEFAX_DB_DEFAULT_FILE   "/usr/share/x6200/wefax_stations.txt"
 
 typedef struct {
     const char *country;

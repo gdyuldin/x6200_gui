@@ -36,7 +36,7 @@
 #define WSPRLIVE_HOST   "db1.wspr.live"
 #define HTTP_PORT       "80"
 #endif
-#define VERSION_TAG     "OpenX6100"
+#define VERSION_TAG     "X6200"
 #define HTTP_TIMEOUT_S  10
 #define POST_GAP_MS     200     /* between spots, as WSJT-X */
 

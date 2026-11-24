@@ -135,7 +135,7 @@ bool digi_log_save(const digi_log_qso_t *q)
     if (digi_log_adif(adif, sizeof(adif), q, my_call, my_grid, pwr) > 0) {
         char pwr_s[12];
 
-        adif_rec_append(DIGI_LOG_PATH, "X6100 PSK31 / Olivia / RTTY log", adif);
+        adif_rec_append(DIGI_LOG_PATH, "X6200 PSK31 / Olivia / RTTY log", adif);
         snprintf(pwr_s, sizeof(pwr_s), "%d", pwr);
         ft8_udp_send_qso_logged(q->end, q->call, "", q->freq_hz, udp_mode(q->mode), q->rst_sent,
                                 q->rst_rcvd, pwr_s, "", q->name, my_call, my_grid);
