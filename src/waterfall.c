@@ -44,7 +44,8 @@ typedef struct {
 static lv_obj_t         *obj;
 static bool             ready = false;
 
-static int32_t          width_hz = 100000;
+/* Full span at fft_dec == 0; the displayed span is width_hz/zoom. */
+static int32_t          width_hz = FFT_FULL_WIDTH_HZ;
 
 static uint8_t          delay = 0;
 
@@ -170,6 +171,13 @@ void waterfall_data(const float *data_buf, uint16_t size, bool tx, uint32_t base
     }
     wf_rows[last_row_id].center_freq = base_freq;
     wf_rows[last_row_id].width = width_hz;
+
+    /* Derive the zoom ratio from the row's real span so that the render's
+     * bandwidth (FFT_FULL_WIDTH_HZ / zoom) equals the actual span. */
+    zoom = (width_hz > 0) ? (uint8_t)(FFT_FULL_WIDTH_HZ / width_hz) : 1;
+    if (zoom < 1) {
+        zoom = 1;
+    }
 
     const float scale = 255.0f / (max - min);
 
@@ -386,7 +394,9 @@ static void update_freq_cb(Subject *subj, void *user_data) {
 }
 
 static void on_zoom_changed(Subject *subj, void *user_data) {
-    zoom = subject_i_get((SubjectInt*)subj);
+    (void) subj;
+    (void) user_data;
+    /* The span follows the frames (zoom is derived from the row width); repaint. */
     __atomic_store_n(&s_cond_dirty, 1, __ATOMIC_RELEASE);
 }
 

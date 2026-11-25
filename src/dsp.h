@@ -38,6 +38,9 @@ extern "C" {
  * level) and spectrum.c (frequency pan shift). */
 #define FULL_BW_HZ (100000)
 
+/* X6200: span at fft_dec == 0 (384 kHz); each fft_dec/fft_zoom_cw step halves it. */
+#define FFT_FULL_WIDTH_HZ (384000)
+
 #define AUDIO_SUB_INVALID  (0)
 
 #ifdef __cplusplus

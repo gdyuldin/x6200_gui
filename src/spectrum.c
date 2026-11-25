@@ -51,7 +51,7 @@ static int s_peak_speed   = 5;
 
 static lv_obj_t *obj;
 
-static int32_t width_hz     = FULL_BW_HZ;
+static int32_t width_hz     = FFT_FULL_WIDTH_HZ;
 
 /* Render-thread snapshot: the DSP thread copies the smoothed trace here so the
  * renderer never reads a buffer the DSP is updating. */
@@ -60,7 +60,6 @@ static float   spectrum_buf[SPECTRUM_NFFT];
  * from dsp is blended in here (spectrum_beta) after the frequency pan shift. */
 static float   spectrum_smoothed[SPECTRUM_NFFT];
 static peak_t  spectrum_peak[SPECTRUM_NFFT];
-static uint8_t zoom_factor = 1;
 static uint32_t spectrum_pan_prev_freq;
 
 static bool spectrum_tx = false;
@@ -360,7 +359,7 @@ static uint32_t spectrum_sub_id = DSP_FRAME_SUB_INVALID;
 
 static void spectrum_frame_cb(const dsp_frame_t *frame, void *user_data) {
     (void)user_data;
-    spectrum_data(frame->psd_db, frame->size, frame->tx, frame->base_freq, frame->fft_dec, frame->min, frame->max);
+    spectrum_data(frame->psd_db, frame->size, frame->tx, frame->base_freq, frame->width_hz, frame->fft_dec, frame->min, frame->max);
 }
 
 lv_obj_t *spectrum_init(lv_obj_t *overlay_parent, lv_coord_t y, lv_coord_t h) {
@@ -442,8 +441,14 @@ void spectrum_set_enabled(bool enabled) {
     dsp_frame_set_active(spectrum_sub_id, enabled);
 }
 
-void spectrum_data(const float *data_buf, uint16_t size, bool tx, uint32_t base_lo_freq, uint8_t fft_dec, float min, float max) {
+void spectrum_data(const float *data_buf, uint16_t size, bool tx, uint32_t base_lo_freq, uint32_t frame_width_hz, uint8_t fft_dec, float min, float max) {
     uint64_t now = get_time();
+
+    /* The span comes from the frame (X6200 drives it via fft_dec/fft_zoom_cw),
+     * so filters and the frequency pan use the real width. */
+    if (frame_width_hz >= 1000) {
+        width_hz = (int32_t)frame_width_hz;
+    }
 
     if (base_lo_freq != cur_base_lo_freq) {
         int32_t df = base_lo_freq - cur_base_lo_freq;
@@ -462,7 +467,7 @@ void spectrum_data(const float *data_buf, uint16_t size, bool tx, uint32_t base_
     /* Frequency pan: frame-to-frame the base frequency may have moved, so the
      * already-smoothed trace is scrolled to follow it before blending. */
     if (base_lo_freq != spectrum_pan_prev_freq) {
-        int32_t shift = ((int64_t)base_lo_freq - spectrum_pan_prev_freq) * (zoom_factor * SPECTRUM_NFFT) / FULL_BW_HZ;
+        int32_t shift = ((int64_t)base_lo_freq - spectrum_pan_prev_freq) * SPECTRUM_NFFT / width_hz;
         float  *src          = spectrum_smoothed;
         float  *dst          = spectrum_smoothed;
         float  *to_clear_p   = NULL;
@@ -581,8 +586,9 @@ static void on_spectrum_3d_changed(Subject *subj, void *user_data) {
 }
 
 static void on_zoom_changed(Subject *subj, void *user_data) {
-    zoom_factor = (uint8_t)subject_i_get((SubjectInt*)subj);
-    width_hz = FULL_BW_HZ / zoom_factor;
+    (void) subj;
+    (void) user_data;
+    /* The span now comes from the frames (width_hz), so just repaint. */
     spectrum_clear();
     __atomic_store_n(&s_cond_dirty, 1, __ATOMIC_RELEASE);
     lv_obj_invalidate(obj);

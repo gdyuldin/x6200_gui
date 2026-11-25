@@ -60,9 +60,9 @@
 
 #define WITH_RADIO_LOCK(fn) radio_lock(); fn; radio_unlock();
 
-/* Extra fft_zoom_cw exponent applied in CW/CWR on top of fft_dec (halves the
- * span each step).  Tunable; 0 disables the CW narrowing. */
-#define RADIO_CW_EXTRA_ZOOM 1
+/* fft_zoom_cw exponent (0..3 -> 1/2/4/8) sent to the BASE; the firmware applies
+ * it only in CW/CWR, so the app sets it once and does not touch it per mode. */
+#define RADIO_CW_ZOOM 1
 
 /**********************
  *      TYPEDEFS
@@ -91,7 +91,6 @@ static void on_atu_network_change(Subject *subj, void *user_data);
 static void on_change_comp_ratio(Subject *subj, void *user_data);
 static void base_control_command(Subject *subj, void *user_data);
 static void on_fw_zoom_change(Subject *subj, void *user_data);
-static void on_cur_mode_bw_change(Subject *subj, void *user_data);
 
 static void on_change_float(Subject *subj, void *user_data);
 static void on_change_uint32(Subject *subj, void *user_data);
@@ -284,9 +283,6 @@ void radio_start() {
     subject_subscribe_and_notify((Subject*)cfg.cur.mode(), on_low_filter_change, NULL);
     subject_subscribe((Subject*)cfg.filter.high(), on_high_filter_change, NULL);
     subject_subscribe_and_notify((Subject*)cfg.cur.mode(), on_high_filter_change, NULL);
-
-    /* X6200 bandwidth follows the mode (CW/CWR get extra fft_zoom_cw). */
-    subject_subscribe_and_notify((Subject*)cfg.cur.mode(), on_cur_mode_bw_change, NULL);
 
     subject_subscribe_and_notify((Subject*)cfg.volume(), on_volume_change, NULL);
     subject_subscribe_and_notify((Subject*)cfg.squelch(), on_change_uint8, x6100_control_sql_set);
@@ -784,9 +780,8 @@ static void on_change_comp_ratio(Subject *subj, void *user_data) {
 }
 
 /* X6200 bandwidth: fft_dec 0..3 = 384/192/96/48 kHz.  The UX "zoom"
- * (1/2/4/8) selects the fft_dec level; in CW/CWR an extra fft_zoom_cw
- * narrows the span further.  The resulting span is pushed to the DSP so
- * frames carry the real width_hz. */
+ * (1/2/4/8) selects the fft_dec level.  fft_zoom_cw is set once here too;
+ * the firmware applies it only in CW/CWR, so no per-mode re-apply is done. */
 static void radio_apply_bandwidth(void) {
     int32_t zoom = param_i_get(cfg.mode.zoom());
     uint8_t fft_dec = 0;
@@ -796,25 +791,15 @@ static void radio_apply_bandwidth(void) {
         zoom >>= 1;
     }
 
-    x6100_mode_t mode = cparam_i_get(cfg.cur.mode());
-    bool         cw   = (mode == x6100_mode_cw || mode == x6100_mode_cwr);
-    uint8_t      cw_zoom = cw ? RADIO_CW_EXTRA_ZOOM : 0;
-
     radio_lock();
     x6200_control_fft_dec_set(fft_dec);
-    x6200_control_fft_zoom_cw_set(cw_zoom);
+    x6200_control_fft_zoom_cw_set(RADIO_CW_ZOOM);
     radio_unlock();
 
-    dsp_set_bandwidth(fft_dec, cw_zoom);
+    dsp_set_bandwidth(fft_dec, RADIO_CW_ZOOM);
 }
 
 static void on_fw_zoom_change(Subject *subj, void *user_data) {
-    (void) subj;
-    (void) user_data;
-    radio_apply_bandwidth();
-}
-
-static void on_cur_mode_bw_change(Subject *subj, void *user_data) {
     (void) subj;
     (void) user_data;
     radio_apply_bandwidth();

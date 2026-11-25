@@ -70,9 +70,10 @@ static bool fw_dc_blocker = false;  // BASE firmware performs a DC blocker on IQ
 static uint8_t spectrum_factor = 1;
 static float   zoom_level_offset = 0.0f;
 
-/* X6200: real span of the spectrum bins the BASE sends, set from radio.c
- * (fft_dec width, further narrowed by fft_zoom_cw in CW/CWR). */
-static uint32_t bins_width_hz = FULL_BW_HZ;
+/* X6200: span exponents of the spectrum bins the BASE sends, set from radio.c.
+ * fft_dec 0..3 = 384/192/96/48 kHz; fft_zoom_cw halves further in CW/CWR. */
+static uint8_t bins_fft_dec = 0;
+static uint8_t bins_cw_zoom = 0;
 
 static float auto_min = S_MIN;
 static float auto_max = S9_40;
@@ -754,15 +755,24 @@ void dsp_samples(cfloat *buf_samples, uint16_t size, bool tx, uint32_t base_freq
 }
 
 /* X6200 bandwidth: fft_dec 0..3 = 384/192/96/48 kHz, further halved by each
- * fft_zoom_cw step (CW/CWR).  Called from radio.c whenever the span changes. */
+ * fft_zoom_cw step.  Both are exponents (clamped to 3).  The firmware applies
+ * fft_zoom_cw only in CW/CWR, so the effective span is computed per frame. */
 void dsp_set_bandwidth(uint8_t fft_dec, uint8_t cw_zoom) {
-    if (fft_dec > 3) {
-        fft_dec = 3;
+    bins_fft_dec = (fft_dec > 3) ? 3 : fft_dec;
+    bins_cw_zoom = (cw_zoom > 3) ? 3 : cw_zoom;
+}
+
+static bool bins_mode_is_cw(void) {
+    x6100_mode_t m = (x6100_mode_t)cfg.cur.mode()->get();
+    return (m == x6100_mode_cw || m == x6100_mode_cwr);
+}
+
+static uint32_t bins_current_width_hz(void) {
+    uint32_t w = FFT_FULL_WIDTH_HZ >> bins_fft_dec;
+    if (bins_mode_is_cw()) {
+        w >>= bins_cw_zoom;
     }
-    if (cw_zoom > 3) {
-        cw_zoom = 3;
-    }
-    bins_width_hz = (384000u >> fft_dec) >> cw_zoom;
+    return w;
 }
 
 /* X6200 flow: the BASE sends an already-computed spectrum (uint8 bins that
@@ -783,7 +793,7 @@ void dsp_bins(const float *psd_db, uint16_t n, bool tx, uint32_t base_freq, int1
             mn = psd_db[i];
         }
     }
-    const float min = mn - 30.0f;
+    const float min = mn - 1.0f;
     const float max = min + 48.0f;
 
     /* S-meter: X6200 reports the signal level directly (dBm) in the flow. */
@@ -809,7 +819,7 @@ void dsp_bins(const float *psd_db, uint16_t n, bool tx, uint32_t base_freq, int1
             .size      = s.nfft,
             .tx        = tx,
             .base_freq = base_freq,
-            .width_hz  = bins_width_hz,
+            .width_hz  = bins_current_width_hz(),
             .fft_dec   = 0,
             .min       = min,
             .max       = max,
