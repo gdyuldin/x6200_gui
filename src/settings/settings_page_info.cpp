@@ -29,11 +29,10 @@ void make_info_page(SettingsPage &page) {
     if (x6200_control_get_base_info(&info)) {
         lv_label_set_text_fmt(label,
                               "App version: %s\n"
-                              "BASE firmware: %s\n"
+                              "BASE firmware: %s (%s)\n"
                               "BASE hardware: %s\n"
-                              "FPGA version: %s\n"
-                              "BASE build date: %s",
-                              VERSION, info.fw_ver, info.hw_ver, info.fpga_ver, info.fw_date);
+                              "FPGA version: %s",
+                              VERSION, info.fw_ver, info.fw_date, info.hw_ver, info.fpga_ver);
     } else {
         lv_label_set_text_fmt(label, "App version: %s\nBASE firmware: %s", VERSION, x6200_control_get_fw_version());
     }
