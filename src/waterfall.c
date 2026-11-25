@@ -256,14 +256,14 @@ static void lerp_row_to_col(const wf_data_row_t *row_data, uint32_t dst_center_f
      *       Pre-split STEP into quotient q=STEP/DENOM and remainder r=STEP%DENOM
      *       so the inner loop contains only additions and comparisons.
      */
-    const int32_t DENOM = WIDTH * src_width;
-    const int32_t STEP  = (int32_t)dst_width_hz * SCALE;
+    const int64_t DENOM = (int64_t)WIDTH * src_width;
+    const int64_t STEP  = (int64_t)dst_width_hz * SCALE;
 
     /* 64-bit intermediate — harmless: one divmod per row, not per pixel */
     const int64_t OFFSET = ((int64_t)(freq_start - src_start) * WIDTH + dst_half) * SCALE;
 
     int64_t accum   = OFFSET % DENOM;
-    int32_t src_pos = (int32_t)(OFFSET / DENOM);
+    int64_t src_pos = OFFSET / DENOM;
 
     /* Normalize accumulator to [0, DENOM) for unsigned-style stepping */
     if (accum < 0) {
@@ -271,8 +271,8 @@ static void lerp_row_to_col(const wf_data_row_t *row_data, uint32_t dst_center_f
         src_pos--;
     }
 
-    const int32_t step_q = STEP / DENOM;
-    const int32_t step_r = STEP % DENOM;
+    const int64_t step_q = STEP / DENOM;
+    const int64_t step_r = STEP % DENOM;
 
     for (size_t i = 0; i < WIDTH; i++) {
         if (src_pos < 0 || src_pos > MAX_SRC_POS) {
@@ -281,7 +281,7 @@ static void lerp_row_to_col(const wf_data_row_t *row_data, uint32_t dst_center_f
             const uint32_t idx  = (uint32_t)src_pos >> LERP_INTERP_M;
             const int16_t  v0   = row_data->values[idx];
             const int16_t  v1   = row_data->values[idx + 1];
-            const int32_t  frac = src_pos - ((int32_t)idx << LERP_INTERP_M);
+            const int32_t  frac = (int32_t)(src_pos - ((int64_t)idx << LERP_INTERP_M));
             const uint8_t  v    = (uint8_t)(v0 + (((v1 - v0) * frac) >> LERP_INTERP_M));
 
             buf[(WIDTH - 1 - i) * stride + col] = style.wf_palette[v] | 0xFF000000;

@@ -101,6 +101,7 @@ static lv_grad_dsc_t grad_dsc;
  * and consumed by spectrum_process() on the main thread. */
 static int s_data_ready = 0;
 static int s_cond_dirty = 1;
+static int s_width_dirty = 0;
 
 /* 3D view: the live trace in front and past traces stacked behind it, each one
  * further back, narrower, lower and dimmer, hiding what is behind it. The DSP
@@ -446,8 +447,11 @@ void spectrum_data(const float *data_buf, uint16_t size, bool tx, uint32_t base_
 
     /* The span comes from the frame (X6200 drives it via fft_dec/fft_zoom_cw),
      * so filters and the frequency pan use the real width. */
-    if (frame_width_hz >= 1000) {
+    if (frame_width_hz >= 1000 && (int32_t)frame_width_hz != width_hz) {
         width_hz = (int32_t)frame_width_hz;
+        /* Markers are drawn at width_hz: make sure they are redrawn (on the
+         * main thread, in spectrum_process) with the new width. */
+        __atomic_store_n(&s_width_dirty, 1, __ATOMIC_RELEASE);
     }
 
     if (base_lo_freq != cur_base_lo_freq) {
@@ -1195,5 +1199,11 @@ bool spectrum_process(void) {
                        .x2 = s_spec_x + s_spec_w - 1,
                        .y2 = SPECTRUM_NFFT - 1 };
     drm_primary_end_direct(&area);
+
+    /* The span changed: the bandpass markers are drawn at width_hz, so redraw
+     * them (main thread) as soon as the new width is known. */
+    if (__atomic_exchange_n(&s_width_dirty, 0, __ATOMIC_ACQUIRE)) {
+        lv_obj_invalidate(obj);
+    }
     return true;
 }
