@@ -107,6 +107,9 @@ static void * radio_thread(void *arg);
 static void recompute_display_freqs(void);
 static void recompute_subj_cb(Subject *subj, void *user_data);
 
+static void radio_enable_custom_telemetry(void);
+static void radio_store_flow_common(const x6200_telemetry_t *t);
+
 /**********************
  *  STATIC VARIABLES
  **********************/
@@ -116,6 +119,7 @@ static pthread_t        radio_pthread;
 static bool             radio_pthread_started = false;
 
 static x6200_flow_t    *pack;
+static x6200_telemetry_t telemetry;
 static x6100_base_ver_t base_ver;
 static int8_t           audio_in_lvl;
 
@@ -217,6 +221,30 @@ static void init_display_freqs(void) {
     recompute_display_freqs();
 }
 
+/* Switch to the COBS telemetry v1 stream when the base firmware supports it.
+ * Discovery only reads the layout word and leaves the firmware untouched; if it
+ * fails (no extended page, or a layout the host does not know) the radio stays
+ * on the default SLIP/OEM flow and no custom call is made.
+ *
+ * Enabling writes the COBS stream mode and switches the flow decoder; profile 1
+ * then selects the v1 packet. Both are one-way until the base is reflashed, so
+ * this runs once at startup. Telemetry needs no audio routes. */
+static void radio_enable_custom_telemetry(void) {
+    x6200_custom_caps_t caps;
+
+    if (!x6200_control_custom_discover(&caps)) {
+        return;
+    }
+    if (!x6200_control_custom_enable(&caps, 0)) {
+        return;
+    }
+    if (!x6200_control_custom_set_telemetry_profile(1)) {
+        return;
+    }
+
+    LV_LOG_INFO("Telemetry v1 (custom COBS stream) enabled");
+}
+
 void radio_init() {
     init_display_freqs();
 
@@ -237,6 +265,8 @@ void radio_init() {
             usleep(1000000);
         }
     }
+
+    radio_enable_custom_telemetry();
 }
 
 void radio_start() {
@@ -864,6 +894,27 @@ static void recover_processing_audio_inputs() {
     radio_unlock();
 }
 
+/* Copy the fields shared by the OEM and v1 packets into `pack` so the rest of
+ * radio_tick reads one layout. The spectrum carries no such shared copy: the
+ * v1 bin count and S-meter/noise fields differ and are handled at the read. */
+static void radio_store_flow_common(const x6200_telemetry_t *t) {
+    if (t->format == X6200_TELEMETRY_V1) {
+        const x6200_telemetry_flow_v1_t *v1 = &t->pack.v1;
+
+        pack->flag       = v1->flag;
+        pack->tx_power   = v1->tx_power;
+        pack->vswr       = v1->vswr;
+        pack->alc_level  = v1->alc_level;
+        pack->vext       = v1->vext;
+        pack->vbat       = v1->vbat;
+        pack->batcap     = v1->batcap;
+        pack->atu_params = v1->atu_params;
+        pack->hkey       = v1->hkey;
+    } else {
+        memcpy(pack, &t->pack.oem, sizeof(*pack));
+    }
+}
+
 static bool radio_tick() {
     if (now_time < prev_time) {
         prev_time = now_time;
@@ -871,7 +922,8 @@ static bool radio_tick() {
 
     int32_t d = now_time - prev_time;
 
-    if (x6200_flow_read(pack)) {
+    if (x6200_flow_read_telemetry(&telemetry)) {
+        radio_store_flow_common(&telemetry);
         prev_time = now_time;
 
         static uint8_t delay;
@@ -905,16 +957,45 @@ static bool radio_tick() {
         }
         /* X6200: the BASE already sends a computed spectrum (uint8 bins,
          * DC-centred). Convert to dB and hand it straight to the DSP pipeline;
-         * no FFT is run. The S-meter level comes from the flow dbm. */
-        float bins[RADIO_SAMPLES];
+         * no FFT is run. The S-meter level comes from the flow dbm.
+         *
+         * v1 carries 1024 bins, the frame centre frequency and the real span
+         * directly, so the spectrum/waterfall can follow tuning without waiting
+         * for the app's own bandwidth bookkeeping; it also reports the noise
+         * and S-meter already calibrated. The OEM packet has none of that and
+         * keeps the old path (512 bins, no base freq, app-side width). */
+        uint16_t       n;
+        const uint8_t *samples;
+        int16_t        dbm;
+        uint32_t       base_freq;
+        uint32_t       width_hz;
+        int16_t        noise_dbm;
 
-        for (uint16_t i = 0; i < RADIO_SAMPLES; i++) {
-            bins[i] = (float)pack->samples[i] - 126.0f;
+        if (telemetry.format == X6200_TELEMETRY_V1) {
+            const x6200_telemetry_flow_v1_t *v1 = &telemetry.pack.v1;
+
+            n         = X6200_TELEMETRY_FLOW_V1_FFT_BINS;
+            samples   = v1->samples;
+            dbm       = -(int16_t)v1->dbm;
+            base_freq = v1->freq;
+            width_hz  = (v1->bw_exp < 32) ? (FFT_FULL_WIDTH_HZ >> v1->bw_exp) : 0;
+            noise_dbm = v1->noise_dbm;
+        } else {
+            n         = RADIO_SAMPLES;
+            samples   = telemetry.pack.oem.samples;
+            dbm       = -(int16_t)telemetry.pack.oem.dbm;
+            base_freq = 0;
+            width_hz  = 0;
+            noise_dbm = DSP_NOISE_UNKNOWN;
         }
 
-        int16_t dbm = -(int16_t)pack->dbm + 4;
+        float bins[X6200_TELEMETRY_FLOW_V1_FFT_BINS];
 
-        dsp_bins(bins, RADIO_SAMPLES, pack->flag.tx, 0, dbm);
+        for (uint16_t i = 0; i < n; i++) {
+            bins[i] = (float)samples[i] - 126.0f;
+        }
+
+        dsp_bins(bins, n, pack->flag.tx, base_freq, dbm, width_hz, noise_dbm);
 
         switch (state) {
             case RADIO_RX:

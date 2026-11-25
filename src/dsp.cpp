@@ -779,7 +779,8 @@ static uint32_t bins_current_width_hz(void) {
  * radio.c converts to dB, DC-centred order).  There is no FFT to run; resample
  * the bins to each frame subscriber's nfft and deliver directly.  Mirrors the
  * pre-merge X6200 path (samples[i] - 126, S-meter from the flow dbm). */
-void dsp_bins(const float *psd_db, uint16_t n, bool tx, uint32_t base_freq, int16_t dbm) {
+void dsp_bins(const float *psd_db, uint16_t n, bool tx, uint32_t base_freq, int16_t dbm,
+              uint32_t width_hz, int16_t noise_dbm) {
     if (!ready || n == 0) {
         return;
     }
@@ -793,12 +794,17 @@ void dsp_bins(const float *psd_db, uint16_t n, bool tx, uint32_t base_freq, int1
             mn = psd_db[i];
         }
     }
-    const float min = mn - 1.0f;
+    const float min = mn;
     const float max = min + 48.0f;
 
-    /* S-meter: X6200 reports the signal level directly (dBm) in the flow. */
+    /* S-meter: X6200 reports the signal level directly (dBm) in the flow. The
+     * v1 packet additionally reports the already-calibrated noise floor. */
     s_meter_db_raw.store((float)dbm);
     meter_update((float)dbm, cfg.ui.spectrum_beta()->get() * 0.01f);
+
+    if (noise_dbm != DSP_NOISE_UNKNOWN) {
+        meter_set_noise((float)noise_dbm);
+    }
 
     std::lock_guard<std::mutex> lock(frame_subs_mutex);
 
@@ -819,7 +825,7 @@ void dsp_bins(const float *psd_db, uint16_t n, bool tx, uint32_t base_freq, int1
             .size      = s.nfft,
             .tx        = tx,
             .base_freq = base_freq,
-            .width_hz  = bins_current_width_hz(),
+            .width_hz  = width_hz ? width_hz : bins_current_width_hz(),
             .fft_dec   = 0,
             .min       = min,
             .max       = max,

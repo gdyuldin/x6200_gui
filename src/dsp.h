@@ -43,6 +43,9 @@ extern "C" {
 
 #define AUDIO_SUB_INVALID  (0)
 
+/* dsp_bins() noise reading absent (OEM packet); v1 sends a calibrated value. */
+#define DSP_NOISE_UNKNOWN  INT16_MIN
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -52,8 +55,11 @@ typedef void (*audio_float_cb_t)(size_t n, float *samples);
 
 void dsp_init();
 void dsp_samples(cfloat *buf_samples, uint16_t size, bool tx, uint32_t base_freq, bool vary_freq, uint8_t fft_dec);
-/* X6200: deliver an already-computed spectrum (dB bins) to the frame subscribers. */
-void dsp_bins(const float *psd_db, uint16_t n, bool tx, uint32_t base_freq, int16_t dbm);
+/* X6200: deliver an already-computed spectrum (dB bins) to the frame subscribers.
+ * `width_hz` (0 = use the app-side bandwidth) and `noise_dbm` (DSP_NOISE_UNKNOWN
+ * = no reading) let the v1 packet drive the span and noise floor directly. */
+void dsp_bins(const float *psd_db, uint16_t n, bool tx, uint32_t base_freq, int16_t dbm,
+              uint32_t width_hz, int16_t noise_dbm);
 /* X6200: set the real span (fft_dec 0..3 = 384/192/96/48 kHz, halved per cw_zoom). */
 void dsp_set_bandwidth(uint8_t fft_dec, uint8_t cw_zoom);
 void dsp_reset();
