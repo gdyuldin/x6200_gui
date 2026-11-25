@@ -23,5 +23,18 @@ void make_info_page(SettingsPage &page) {
 
     lv_obj_t *label = lv_label_create(grid);
     lv_obj_set_style_text_line_space(label, 20, LV_PART_MAIN);
-    lv_label_set_text_fmt(label, "App version: %s\nBASE version: %s", VERSION, x6100_control_get_fw_version_str());
+
+    x6200_base_info_t info;
+
+    if (x6200_control_get_base_info(&info)) {
+        lv_label_set_text_fmt(label,
+                              "App version: %s\n"
+                              "BASE firmware: %s\n"
+                              "BASE hardware: %s\n"
+                              "FPGA version: %s\n"
+                              "BASE build date: %s",
+                              VERSION, info.fw_ver, info.hw_ver, info.fpga_ver, info.fw_date);
+    } else {
+        lv_label_set_text_fmt(label, "App version: %s\nBASE firmware: %s", VERSION, x6200_control_get_fw_version());
+    }
 }
