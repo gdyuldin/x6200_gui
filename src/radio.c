@@ -16,6 +16,7 @@
 #include <stdint.h>
 #include <pthread.h>
 #include <string.h>
+#include <time.h>
 
 #include <aether_radio/x6200_control/low/flow.h>
 #include <aether_radio/x6100_control/low/gpio.h>
@@ -39,7 +40,7 @@
  *********************/
 
 #define FLOW_RESTART_TIMEOUT 300
-#define IDLE_TIMEOUT        (3 * 1000)
+#define IDLE_TIMEOUT        (1000)
 
 /* Fixed PA bias DAC values applied once at radio_init (not user settings). */
 #define BIAS_DRIVE_DEFAULT 450
@@ -107,8 +108,12 @@ static void * radio_thread(void *arg);
 static void recompute_display_freqs(void);
 static void recompute_subj_cb(Subject *subj, void *user_data);
 
-static void radio_enable_custom_telemetry(void);
+static bool radio_enable_ext(void);
 static void radio_store_flow_common(const x6200_telemetry_t *t);
+
+static void on_ext_telemetry(const x6200_telemetry_t *pack, void *user);
+static bool radio_read_telemetry(x6200_telemetry_t *out);
+static void radio_thread_wait(void);
 
 /**********************
  *  STATIC VARIABLES
@@ -122,6 +127,15 @@ static x6200_flow_t    *pack;
 static x6200_telemetry_t telemetry;
 static x6100_base_ver_t base_ver;
 static int8_t           audio_in_lvl;
+
+/* Ext firmware: the flow library owns the UART threads and publishes
+ * telemetry from its own dispatcher; the radio thread consumes the latest
+ * packet it left here. */
+static bool             ext_flow = false;
+static pthread_mutex_t  telem_mux = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t   telem_cond = PTHREAD_COND_INITIALIZER;
+static x6200_telemetry_t telem_latest;
+static bool             telem_pending = false;
 
 static radio_state_t    state = RADIO_RX;
 static uint64_t         now_time;
@@ -221,28 +235,105 @@ static void init_display_freqs(void) {
     recompute_display_freqs();
 }
 
-/* Switch to the COBS telemetry v1 stream when the base firmware supports it.
+/* Switch to the ext COBS stream when the base firmware supports it.
  * Discovery only reads the layout word and leaves the firmware untouched; if it
  * fails (no extended page, or a layout the host does not know) the radio stays
- * on the default SLIP/OEM flow and no custom call is made.
+ * on the default SLIP/OEM flow and no ext call is made.
  *
- * Enabling writes the COBS stream mode and switches the flow decoder; profile 1
- * then selects the v1 packet. Both are one-way until the base is reflashed, so
- * this runs once at startup. Telemetry needs no audio routes. */
-static void radio_enable_custom_telemetry(void) {
-    x6200_custom_caps_t caps;
+ * The ext stream carries telemetry, RX audio (DEMOD/MIC) and TX audio
+ * (PLAY/TXIN) over the flow link. RX/TX audio only exists while the library's
+ * reader/writer threads run, and the blocking flow_read*() calls stop working
+ * then, so telemetry is delivered through the callback instead.
+ *
+ * All of it is one-way until the base is reflashed, so this runs once at
+ * startup. Discovery only reads the layout word; when it fails the radio stays
+ * on the default SLIP/OEM flow and PulseAudio. */
+static bool radio_enable_ext(void) {
+    x6200_ext_caps_t caps;
 
-    if (!x6200_control_custom_discover(&caps)) {
-        return;
+    if (!x6200_control_ext_discover(&caps)) {
+        return false;
     }
-    if (!x6200_control_custom_enable(&caps, 0)) {
-        return;
+    if (!x6200_control_ext_enable(&caps, X6200_ROUTE_DEMOD)) {
+        LV_LOG_WARN("Ext stream: enable failed; staying on the default flow");
+        return false;
     }
-    if (!x6200_control_custom_set_telemetry_profile(1)) {
+    if (!x6200_control_ext_set_telemetry_profile(1)) {
+        return false;
+    }
+
+    /* Processed audio keeps the existing DSP contract (filters, volume); raw
+     * demodulator output is for the digital modes' own detection. */
+    x6200_control_ext_set_demod_tap(X6200_DEMOD_TAP_AUDIO);
+
+    x6200_flow_set_telemetry_callback(on_ext_telemetry, NULL);
+
+    /* The audio handle opens before the flow starts; a failure there leaves
+     * telemetry working but no UART audio. */
+    audio_ext_start();
+
+    if (!x6200_flow_start()) {
+        LV_LOG_ERROR("Failed to start the ext flow threads");
+        return true; /* stream is one-way; keep the telemetry callback */
+    }
+
+    ext_flow = true;
+    LV_LOG_INFO("Ext stream enabled: %u Hz, %u samples/frame",
+                caps.audio_sample_rate, caps.audio_frame_samples);
+    return true;
+}
+
+/* Telemetry dispatcher thread: keep only the newest packet and wake the radio
+ * thread, which owns the DSP and UI-facing work. */
+static void on_ext_telemetry(const x6200_telemetry_t *pack, void *user) {
+    (void)user;
+
+    pthread_mutex_lock(&telem_mux);
+    telem_latest  = *pack;
+    telem_pending = true;
+    pthread_cond_signal(&telem_cond);
+    pthread_mutex_unlock(&telem_mux);
+}
+
+static bool radio_read_telemetry(x6200_telemetry_t *out) {
+    if (!ext_flow) {
+        return x6200_flow_read_telemetry(out);
+    }
+
+    bool have;
+
+    pthread_mutex_lock(&telem_mux);
+    have = telem_pending;
+    if (have) {
+        *out           = telem_latest;
+        telem_pending  = false;
+    }
+    pthread_mutex_unlock(&telem_mux);
+
+    return have;
+}
+
+/* Ext mode: wake for a packet, or after a short timeout so the radio thread
+ * still runs the idle and flow-restart checks when telemetry stops. */
+static void radio_thread_wait(void) {
+    if (!ext_flow) {
         return;
     }
 
-    LV_LOG_INFO("Telemetry v1 (custom COBS stream) enabled");
+    struct timespec ts;
+
+    clock_gettime(CLOCK_REALTIME, &ts);
+    ts.tv_nsec += 50 * 1000 * 1000;
+    if (ts.tv_nsec >= 1000000000L) {
+        ts.tv_sec++;
+        ts.tv_nsec -= 1000000000L;
+    }
+
+    pthread_mutex_lock(&telem_mux);
+    if (!telem_pending) {
+        pthread_cond_timedwait(&telem_cond, &telem_mux, &ts);
+    }
+    pthread_mutex_unlock(&telem_mux);
 }
 
 void radio_init() {
@@ -266,7 +357,7 @@ void radio_init() {
         }
     }
 
-    radio_enable_custom_telemetry();
+    radio_enable_ext();
 }
 
 void radio_start() {
@@ -411,6 +502,12 @@ void radio_shutdown() {
 
     pthread_join(radio_pthread, NULL);
     radio_pthread_started = false;
+
+    if (ext_flow) {
+        audio_ext_shutdown(); /* drains the audio queue while the flow runs */
+        x6200_flow_stop();
+        ext_flow = false;
+    }
 }
 
 radio_state_t radio_get_state() {
@@ -588,8 +685,21 @@ void radio_set_ptt(bool tx) {
 }
 
 void radio_set_modem(bool tx) {
+    static bool modem_txin = false;
+
     diag_tx_note(tx, &diag_cmd_modem);
     WITH_RADIO_LOCK(x6100_control_modem_set(tx));
+
+    /* Ext stream: while the modem is on, this app's audio is TX injection
+     * (TXIN). Keep the request balanced across the repeated on/off commands. */
+    if (tx != modem_txin) {
+        modem_txin = tx;
+        if (tx) {
+            audio_ext_route_acquire(X6200_ROUTE_TXIN);
+        } else {
+            audio_ext_route_release(X6200_ROUTE_TXIN);
+        }
+    }
     diag_tx_log("MODEM", tx);
 }
 
@@ -922,7 +1032,7 @@ static bool radio_tick() {
 
     int32_t d = now_time - prev_time;
 
-    if (x6200_flow_read_telemetry(&telemetry)) {
+    if (radio_read_telemetry(&telemetry)) {
         radio_store_flow_common(&telemetry);
         prev_time = now_time;
 
@@ -1112,6 +1222,7 @@ static bool radio_tick() {
         }
 
         hkey_put(pack->hkey);
+        power_key_put(pack->flag.power_key);
     } else {
         if (d > FLOW_RESTART_TIMEOUT) {
             LV_LOG_WARN("Flow reset");
@@ -1126,13 +1237,15 @@ static bool radio_tick() {
 
 static void * radio_thread(void *arg) {
     while (app_is_running) {
+        radio_thread_wait();
+
         now_time = get_time();
 
         radio_tick();
 
         int32_t idle = now_time - idle_time;
 
-        if (idle > IDLE_TIMEOUT && state == RADIO_RX) {
+        if (idle > IDLE_TIMEOUT) {
             WITH_RADIO_LOCK(x6100_control_idle());
 
             idle_time = now_time;

@@ -9,6 +9,7 @@
 #include "app_wf.h"
 
 #include "cfg/cfg_api.h"
+#include "audio.h"
 #include "dsp.h"
 #include "js8_wf.h"
 #include "radio.h"
@@ -69,6 +70,7 @@ static unsigned q_head, q_count;
 static uint32_t    rx_sub = AUDIO_SUB_INVALID;
 static pthread_t   txmon;
 static bool        txmon_running;
+static bool        txmon_custom;   /* TX audio from the custom UART stream, not the codec monitor */
 static atomic_bool stop_txmon;
 static atomic_int  tx_shift_hz;
 
@@ -196,6 +198,14 @@ static void feed(const float *samples, unsigned n, bool tx) {
 static void rx_audio_cb(size_t n, float *samples) {
     if (radio_get_state() != RADIO_RX) return; /* the receiver is off while we send */
     feed(samples, (unsigned)n, false);
+}
+
+/* Custom UART stream: the audio going out is not on the codec's PulseAudio
+ * monitor, so the audio layer taps it directly (audio.h). */
+static void tx_tap_cb(size_t n, const float *samples, void *user) {
+    (void)user;
+    if (radio_get_state() != RADIO_TX) return; /* drawn only while we transmit */
+    feed(samples, (unsigned)n, true);
 }
 
 /* The audio going out: the playback device's monitor, read the whole time
@@ -332,7 +342,8 @@ bool app_wf_start(lv_obj_t *b, const app_wf_cfg_t *opt) {
     timer    = lv_timer_create(timer_cb, TICK_MS, NULL);
 
     atomic_store(&stop_txmon, false);
-    txmon_running = pthread_create(&txmon, NULL, txmon_main, NULL) == 0;
+    txmon_custom  = audio_ext_set_tx_monitor(tx_tap_cb, SAMPLE_RATE, NULL);
+    txmon_running = !txmon_custom && pthread_create(&txmon, NULL, txmon_main, NULL) == 0;
 
     rx_sub = dsp_audio_subscribe_float(rx_audio_cb, SAMPLE_RATE);
     dsp_audio_set_active(rx_sub, true);
@@ -344,9 +355,14 @@ void app_wf_stop(void) {
     /* No receive callback after this returns (it takes dsp's lock). */
     dsp_audio_unsubscribe(rx_sub);
     rx_sub = AUDIO_SUB_INVALID;
-    atomic_store(&stop_txmon, true);
-    if (txmon_running) pthread_join(txmon, NULL);
-    txmon_running = false;
+    if (txmon_custom) {
+        audio_ext_set_tx_monitor(NULL, 0, NULL);
+        txmon_custom = false;
+    } else {
+        atomic_store(&stop_txmon, true);
+        if (txmon_running) pthread_join(txmon, NULL);
+        txmon_running = false;
+    }
     if (timer) lv_timer_del(timer);
     timer = NULL;
     for (unsigned i = 0; i < sizeof(watch) / sizeof(watch[0]); i++) {

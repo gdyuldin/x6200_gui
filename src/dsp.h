@@ -69,6 +69,19 @@ float dsp_get_s_meter_db();
 void dsp_put_audio_samples(size_t nsamples, int16_t *samples);
 
 /*
+ * Native rate of the PCM handed to dsp_put_audio_samples(), before the DSP
+ * interpolates it up to AUDIO_CAPTURE_RATE with a liquid polyphase
+ * interpolator. 0 or AUDIO_CAPTURE_RATE means the caller already delivers
+ * AUDIO_CAPTURE_RATE and no interpolation is done (pass-through). Rates that
+ * are not an integer divisor of AUDIO_CAPTURE_RATE fall back to pass-through.
+ * Every subscriber keeps seeing AUDIO_CAPTURE_RATE.
+ */
+void dsp_set_audio_input_rate(uint32_t rate_hz);
+/* Drop the interpolator's history (call when the radio starts a new receive
+ * stream, so the first frame does not blend in stale samples). */
+void dsp_audio_input_reset(void);
+
+/*
  * Audio subscriptions for audio from BASE.
  *
  * IDs are monotonic and never reused: dsp_audio_set_active() and

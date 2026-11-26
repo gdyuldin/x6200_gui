@@ -98,6 +98,17 @@ static bool     cur_tx;
 
 static iirfilt_rrrf audio_dc_blocker;
 
+/* Input-rate interpolation: the ext UART stream delivers RX audio at the
+ * firmware's native rate (see dsp_set_audio_input_rate()), which is below
+ * AUDIO_CAPTURE_RATE. A liquid polyphase interpolator brings it up to
+ * AUDIO_CAPTURE_RATE so every subscriber keeps its 48 kHz contract. NULL means
+ * pass-through. Guarded by subs_mutex. */
+static firinterp_rrrf            audio_interp   = NULL;
+static unsigned                  audio_interp_m = 1;
+static std::vector<float>        audio_interp_in;
+static std::vector<float>        audio_interp_out;
+static std::vector<int16_t>      audio_interp_pcm;
+
 static bool ready = false;
 
 static int32_t filter_from = 0;
@@ -1125,6 +1136,40 @@ void dsp_frame_unsubscribe(uint32_t id) {
     }
 }
 
+void dsp_set_audio_input_rate(uint32_t rate_hz) {
+    std::lock_guard<std::mutex> lock(subs_mutex);
+
+    if (audio_interp) {
+        firinterp_rrrf_destroy(audio_interp);
+        audio_interp = NULL;
+    }
+    audio_interp_m = 1;
+
+    if (rate_hz == 0 || rate_hz >= AUDIO_CAPTURE_RATE || AUDIO_CAPTURE_RATE % rate_hz != 0) {
+        return;
+    }
+
+    unsigned m = AUDIO_CAPTURE_RATE / rate_hz;
+    if (m < 2) {
+        return;
+    }
+
+    audio_interp = firinterp_rrrf_create_kaiser(m, 7, 60.0f);
+    if (audio_interp) {
+        audio_interp_m = m;
+    } else {
+        LV_LOG_WARN("Audio input rate %u Hz: interpolator create failed", rate_hz);
+    }
+}
+
+void dsp_audio_input_reset(void) {
+    std::lock_guard<std::mutex> lock(subs_mutex);
+
+    if (audio_interp) {
+        firinterp_rrrf_reset(audio_interp);
+    }
+}
+
 void dsp_put_audio_samples(size_t nsamples, int16_t *samples) {
     if (!ready) {
         return;
@@ -1132,10 +1177,30 @@ void dsp_put_audio_samples(size_t nsamples, int16_t *samples) {
 
     std::lock_guard<std::mutex> lock(subs_mutex);
 
+    int16_t *src   = samples;
+    size_t   count = nsamples;
+    float   *fsrc  = NULL;
+
+    if (audio_interp) {
+        audio_interp_in.resize(nsamples);
+        audio_interp_out.resize(nsamples * audio_interp_m);
+        vector_s16_to_f(samples, audio_interp_in.data(), nsamples);
+        firinterp_rrrf_execute_block(audio_interp, audio_interp_in.data(), (unsigned int)nsamples,
+                                     audio_interp_out.data());
+
+        count = nsamples * audio_interp_m;
+
+        audio_interp_pcm.resize(count);
+        vector_f_to_s16(audio_interp_out.data(), audio_interp_pcm.data(), count);
+
+        src  = audio_interp_pcm.data();
+        fsrc = audio_interp_out.data();
+    }
+
     for (size_t i = 0; i < MAX_AUDIO_SUBS; i++) {
         if (subs[i].kind == AUDIO_SUB_RAW && subs[i].raw_cb != nullptr && subs[i].exclusive &&
             subs[i].active.load(std::memory_order_acquire)) {
-            subs[i].raw_cb(nsamples, samples);
+            subs[i].raw_cb(count, src);
             return;
         }
     }
@@ -1143,13 +1208,17 @@ void dsp_put_audio_samples(size_t nsamples, int16_t *samples) {
     for (size_t i = 0; i < MAX_AUDIO_SUBS; i++) {
         if (subs[i].kind == AUDIO_SUB_RAW && subs[i].raw_cb != nullptr && !subs[i].exclusive &&
             subs[i].active.load(std::memory_order_acquire)) {
-            subs[i].raw_cb(nsamples, samples);
+            subs[i].raw_cb(count, src);
         }
     }
 
-    float float_samples[nsamples];
-    vector_s16_to_f(samples, float_samples, nsamples);
-    for (size_t i = 0; i < nsamples; i++) {
+    float float_samples[count];
+    if (fsrc) {
+        memcpy(float_samples, fsrc, sizeof(float) * count);
+    } else {
+        vector_s16_to_f(src, float_samples, count);
+    }
+    for (size_t i = 0; i < count; i++) {
         iirfilt_rrrf_execute(audio_dc_blocker, float_samples[i], &float_samples[i]);
     }
 
@@ -1164,13 +1233,13 @@ void dsp_put_audio_samples(size_t nsamples, int16_t *samples) {
         Resampler *s = subs[si].resampler;
         if (!s) {
             // No resample
-            subs[si].float_cb(nsamples, float_samples);
+            subs[si].float_cb(count, float_samples);
         } else {
             size_t decim = s->decim_factor();
             size_t out_n = 0;
-            float scratch[nsamples / decim + 1];
+            float scratch[count / decim + 1];
 
-            for (size_t i = 0; i < nsamples; i++) {
+            for (size_t i = 0; i < count; i++) {
                 if (s->feed(float_samples[i])) {
                     scratch[out_n++] = s->execute();
                 }

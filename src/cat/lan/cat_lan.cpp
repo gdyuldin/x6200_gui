@@ -627,12 +627,15 @@ static void process_audio_packet(const uint8_t *buf, size_t len, const sockaddr_
             remote_id          = hdr->sentid;
             audio_send_seq     = 0;
 
-            // Create PulseAudio playback stream for incoming network audio
+            // Client mic audio goes into the rig's transmitter: on the custom
+            // UART stream that is the TXIN route (on the codec it is the
+            // modulator input the player already targets).
             if (!wfview_player) {
                 wfview_player = g_ports->audio->create_player((uint32_t)audio_rx_rate, 1);
                 if (!wfview_player) {
                     LV_LOG_ERROR("LAN/AUDIO: failed to create audio player");
                 } else {
+                    g_ports->audio->player_set_tx(wfview_player, true);
                     LV_LOG_INFO("LAN/AUDIO: created player at %d Hz", audio_rx_rate);
                 }
             }

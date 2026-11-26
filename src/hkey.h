@@ -8,5 +8,7 @@
 
 #pragma once
 #include <stdint.h>
+#include <stdbool.h>
 
 void hkey_put(uint32_t key);
+void power_key_put(bool pressed);

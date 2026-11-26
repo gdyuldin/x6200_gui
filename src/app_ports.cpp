@@ -61,6 +61,10 @@ static void port_audio_player_release(audio_port_player_t *player) {
     audio_player_release(reinterpret_cast<audio_player_t *>(player));
 }
 
+static void port_audio_player_set_tx(audio_port_player_t *player, bool tx) {
+    audio_player_set_tx(reinterpret_cast<audio_player_t *>(player), tx);
+}
+
 static float port_audio_set_play_vol(float db) { return audio_set_play_vol(db); }
 
 static void port_audio_gain_db(int16_t *buf, size_t samples, float gain, int16_t *out) {
@@ -171,6 +175,7 @@ static const audio_port_t audio_port = {
     .player_send = &port_audio_player_send,
     .player_wait = &port_audio_player_wait,
     .player_release = &port_audio_player_release,
+    .player_set_tx = &port_audio_player_set_tx,
     .set_play_vol = &port_audio_set_play_vol,
     .gain_db = &port_audio_gain_db,
     .gain_db_transition = &port_audio_gain_db_transition,

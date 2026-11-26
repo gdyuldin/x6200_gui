@@ -41,17 +41,31 @@ using namespace RHVoice;
 class audio_player: public client {
 public:
     explicit audio_player(const char *device);
+    ~audio_player();
 
     bool play_speech(const short* samples_buf, std::size_t count);
     void finish();
 
 private:
     audio::playback_stream stream;
+    /* Custom base firmware: the speech goes over the UART flow instead of the
+     * codec's PulseAudio stream (the radio's own audio path). A Bluetooth sink
+     * still uses RHVoice's PulseAudio stream. */
+    bool             uart = false;
+    audio_player_t  *player = nullptr;
 };
 
 /* device: a Bluetooth sink while listening is on (bt_audio.c), NULL for
  * the default output. */
 audio_player::audio_player(const char *device) {
+    if (!device && audio_is_ext()) {
+        player = audio_get_player(24000, 1);
+        if (player) {
+            uart = true;
+            return;
+        }
+    }
+
     stream.set_sample_rate(24000);
     stream.set_buffer_size(512);
     if (device) {
@@ -60,7 +74,17 @@ audio_player::audio_player(const char *device) {
     stream.open();
 }
 
+audio_player::~audio_player() {
+    if (uart && player) {
+        audio_player_release(player);
+    }
+}
+
 bool audio_player::play_speech(const short* buf, std::size_t count) {
+    if (uart) {
+        return audio_player_send(player, const_cast<short*>(buf), count) >= 0;
+    }
+
     try {
         stream.write(buf, count);
         return true;
@@ -71,6 +95,12 @@ bool audio_player::play_speech(const short* buf, std::size_t count) {
 }
 
 void audio_player::finish() {
+    if (uart) {
+        if (player) {
+            audio_player_wait(player);
+        }
+        return;
+    }
     if (stream.is_open())
         stream.drain();
 }
@@ -191,6 +221,12 @@ void voice_change_mode() {
 
 bool voice_enable() {
     if (run || recorder_is_on()) {
+        return false;
+    }
+
+    /* The custom stream carries one route per direction: a prompt during a
+     * transmission would take the speaker route away from the modulator. */
+    if (audio_is_tx_active()) {
         return false;
     }
 

@@ -7,6 +7,7 @@
  */
 
 #include <stdlib.h>
+#include <stdbool.h>
 #include <aether_radio/x6100_control/low/flow.h>
 #include "lvgl/lvgl.h"
 
@@ -14,6 +15,7 @@
 #include "events.h"
 #include "display.h"
 #include "keyboard.h"
+#include "scheduler.h"
 
 #define HKEY_LONG_TIME 1000
 
@@ -41,7 +43,9 @@ static void hkey_timer(lv_timer_t *t) {
     timer = NULL;
 }
 
-void hkey_put(uint32_t key) {
+static void hkey_apply(void *arg) {
+    uint32_t key = *(uint32_t *)arg;
+
     switch (key) {
         case 0:
             switch (event.state) {
@@ -246,4 +250,69 @@ void hkey_put(uint32_t key) {
         default:
             break;
     }
+}
+
+void hkey_put(uint32_t key) {
+    static uint32_t prev = 0;
+
+    if (key == prev) {
+        return;
+    }
+
+    prev = key;
+    scheduler_put(hkey_apply, &key, sizeof(key));
+}
+
+static event_keypad_t   power_event;
+static lv_timer_t      *power_timer = NULL;
+
+static void power_event_send() {
+    lv_event_send(lv_scr_act(), EVENT_KEYPAD, (void*) &power_event);
+}
+
+static void power_timer_cb(lv_timer_t *t) {
+    power_timer = NULL;
+    power_event.state = KEYPAD_LONG;
+    power_event_send();
+}
+
+static void power_apply(void *arg) {
+    bool pressed = *(bool *)arg;
+
+    if (pressed) {
+        if (power_timer) {
+            lv_timer_del(power_timer);
+        }
+
+        power_event.key = KEYPAD_POWER;
+        power_event.state = KEYPAD_PRESS;
+        power_event_send();
+
+        power_timer = lv_timer_create(power_timer_cb, HKEY_LONG_TIME, NULL);
+        lv_timer_set_repeat_count(power_timer, 1);
+    } else {
+        if (power_timer) {
+            lv_timer_del(power_timer);
+            power_timer = NULL;
+        }
+
+        if (power_event.state == KEYPAD_PRESS) {
+            power_event.state = KEYPAD_RELEASE;
+            power_event_send();
+        } else if (power_event.state == KEYPAD_LONG) {
+            power_event.state = KEYPAD_LONG_RELEASE;
+            power_event_send();
+        }
+    }
+}
+
+void power_key_put(bool pressed) {
+    static bool prev = false;
+
+    if (pressed == prev) {
+        return;
+    }
+
+    prev = pressed;
+    scheduler_put(power_apply, &pressed, sizeof(pressed));
 }

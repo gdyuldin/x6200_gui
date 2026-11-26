@@ -4,6 +4,7 @@
 // so consumers do not include audio.h. The player handle is the same opaque
 // struct audio_player_s that audio.h forward-declares.
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -15,6 +16,9 @@ typedef struct {
     int  (*player_send)(audio_port_player_t *player, int16_t *samples, size_t n);
     void (*player_wait)(audio_port_player_t *player);
     void (*player_release)(audio_port_player_t *player);
+    /* Custom UART stream: send this player's audio as TX injection (TXIN)
+     * instead of speaker playback (PLAY). */
+    void (*player_set_tx)(audio_port_player_t *player, bool tx);
     float (*set_play_vol)(float db);
     void (*gain_db)(int16_t *buf, size_t samples, float gain, int16_t *out);
     void (*gain_db_transition)(int16_t *buf, size_t samples, float gain1, float gain2, int16_t *out);
