@@ -823,13 +823,18 @@ void dsp_bins(const float *psd_db, uint16_t n, bool tx, uint32_t base_freq, int1
     }
 
     /* Level window ignores the outer bins, like the pre-merge path. */
-    uint16_t lo = (n > 16) ? 8 : 0;
-    uint16_t hi = (n > 16) ? (uint16_t)(n - 8) : n;
-    float    mn = psd_db[lo];
-    for (uint16_t i = lo + 1; i < hi; i++) {
-        if (psd_db[i] < mn) {
-            mn = psd_db[i];
+    float mn;
+    if (!tx) {
+        uint16_t lo = (n > 16) ? 8 : 0;
+        uint16_t hi = (n > 16) ? (uint16_t)(n - 8) : n;
+        mn = psd_db[lo];
+        for (uint16_t i = lo + 1; i < hi; i++) {
+            if (psd_db[i] < mn) {
+                mn = psd_db[i];
+            }
         }
+    } else {
+        mn = -55.0f;
     }
     const float min = mn;
     const float max = min + 48.0f;
