@@ -445,8 +445,9 @@ void spectrum_set_enabled(bool enabled) {
 void spectrum_data(const float *data_buf, uint16_t size, bool tx, uint32_t base_lo_freq, uint32_t frame_width_hz, uint8_t fft_dec, float min, float max) {
     uint64_t now = get_time();
 
-    /* The span comes from the frame (X6200 drives it via fft_dec/fft_zoom_cw),
-     * so filters and the frequency pan use the real width. */
+    /* The span is the app-side display width (DSP maps the BASE span into it,
+     * so RX/TX does not rescale), so filters and the frequency pan use the real
+     * width. */
     if (frame_width_hz >= 1000 && (int32_t)frame_width_hz != width_hz) {
         width_hz = (int32_t)frame_width_hz;
         /* Markers are drawn at width_hz: make sure they are redrawn (on the
@@ -592,7 +593,7 @@ static void on_spectrum_3d_changed(Subject *subj, void *user_data) {
 static void on_zoom_changed(Subject *subj, void *user_data) {
     (void) subj;
     (void) user_data;
-    /* The span now comes from the frames (width_hz), so just repaint. */
+    /* The span now comes from the frames (display width), so just repaint. */
     spectrum_clear();
     __atomic_store_n(&s_cond_dirty, 1, __ATOMIC_RELEASE);
     lv_obj_invalidate(obj);

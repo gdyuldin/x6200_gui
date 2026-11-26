@@ -82,6 +82,9 @@ static const char * xit_label_getter();
 static const char * agc_hang_label_getter();
 static const char * agc_knee_label_getter();
 static const char * agc_slope_label_getter();
+static const char * agc_label_getter();
+static const char * att_label_getter();
+static const char * pre_label_getter();
 static const char * comp_label_getter();
 static const char * if_shift_label_getter();
 
@@ -196,6 +199,27 @@ static button_data_t btn_agc_hang  = {.type            = BTN_TEXT_FN,
                                       .subj            = (Subject*)cfg.agc.hang()};
 static button_data_t btn_agc_knee  = make_encoder_btn(agc_knee_label_getter, CTRL_AGC_KNEE, (Subject*)cfg.agc.knee());
 static button_data_t btn_agc_slope = make_encoder_btn(agc_slope_label_getter, CTRL_AGC_SLOPE, (Subject*)cfg.agc.slope());
+static button_data_t btn_agc       = {.type            = BTN_TEXT_FN,
+                                      .label_fn        = agc_label_getter,
+                                      .press           = controls_toggle_agc,
+                                      .hold            = button_encoder_hold_update_cb,
+                                      .ctrl            = CTRL_AGC,
+                                      .encoder_allowed = true,
+                                      .subj            = (Subject*)cfg.cur.agc()};
+static button_data_t btn_att       = {.type            = BTN_TEXT_FN,
+                                      .label_fn        = att_label_getter,
+                                      .press           = controls_toggle_att,
+                                      .hold            = button_encoder_hold_update_cb,
+                                      .ctrl            = CTRL_ATT,
+                                      .encoder_allowed = true,
+                                      .subj            = (Subject*)cfg.cur.att()};
+static button_data_t btn_pre       = {.type            = BTN_TEXT_FN,
+                                      .label_fn        = pre_label_getter,
+                                      .press           = controls_toggle_pre,
+                                      .hold            = button_encoder_hold_update_cb,
+                                      .ctrl            = CTRL_PRE,
+                                      .encoder_allowed = true,
+                                      .subj            = (Subject*)cfg.cur.pre()};
 static button_data_t btn_comp      = make_encoder_btn(comp_label_getter, CTRL_COMP, (Subject*)cfg.dsp.comp());
 static button_data_t btn_if_shift  = make_encoder_btn(if_shift_label_getter, CTRL_IF_SHIFT, (Subject*)cfg.band.if_shift());
 
@@ -412,7 +436,7 @@ static buttons_page_t page_mfk_2 = {
     {&btn_mfk_p2, &btn_agc_hang, &btn_agc_knee, &btn_agc_slope, &btn_comp}
 };
 static buttons_page_t page_mfk_3 = {
-    {&btn_mfk_p3, &btn_if_shift}
+    {&btn_mfk_p3, &btn_agc, &btn_att, &btn_pre, &btn_if_shift}
 };
 static buttons_page_t page_mfk_4 = {
     {&btn_mfk_p4, &btn_vox_on, &btn_vox_gain, &btn_vox_ag, &btn_vox_delay},
@@ -960,6 +984,24 @@ static const char * agc_knee_label_getter() {
 static const char * agc_slope_label_getter() {
     static char buf[22];
     sprintf(buf, "AGC slope:\n%i dB", cfg.agc.slope()->get());
+    return buf;
+}
+
+static const char * agc_label_getter() {
+    static char buf[22];
+    sprintf(buf, "AGC:\n%s", format_agc_str_get((x6100_agc_t)cfg.cur.agc()->get()));
+    return buf;
+}
+
+static const char * att_label_getter() {
+    static char buf[22];
+    sprintf(buf, "ATT:\n%s", cfg.cur.att()->get() ? "On": "Off");
+    return buf;
+}
+
+static const char * pre_label_getter() {
+    static char buf[22];
+    sprintf(buf, "PRE:\n%s", cfg.cur.pre()->get() ? "On": "Off");
     return buf;
 }
 

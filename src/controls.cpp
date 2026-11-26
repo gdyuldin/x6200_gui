@@ -22,6 +22,9 @@ template <typename T>
 static inline bool toggle_param(Parameter<T> &param);
 
 template <typename T>
+static inline bool toggle_param(ComputedParameter<T> &param);
+
+template <typename T>
 static T loop_items(std::vector<T> items, T cur, bool next);
 
 
@@ -67,6 +70,9 @@ static std::map<cfg_ctrl_t, std::string> control_name_voice{
     {CTRL_AGC_HANG, "Auto gain hang switcher"},
     {CTRL_AGC_KNEE, "Auto gain knee level"},
     {CTRL_AGC_SLOPE, "Auto gain slope level"},
+    {CTRL_AGC, "Auto gain mode"},
+    {CTRL_ATT, "Attenuator"},
+    {CTRL_PRE, "Preamplifier"},
     {CTRL_CW_DECODER, "CW decoder switcher"},
     {CTRL_CW_TUNE, "CW tune switcher"},
     {CTRL_CW_DECODER_SNR, "CW decoder SNR level"},
@@ -119,6 +125,37 @@ void control_name_say(cfg_ctrl_t ctrl) {
 void controls_toggle_agc_hang(button_data_t *data) {
     bool new_val = toggle_param(*cfg.agc.hang());
     voice_say_bool("Auto gain hang", new_val);
+}
+
+void controls_toggle_agc(button_data_t *data) {
+    x6100_agc_t agc = (x6100_agc_t)cfg.cur.agc()->get();
+
+    switch (agc) {
+        case x6100_agc_off:
+            agc = x6100_agc_slow;
+            break;
+        case x6100_agc_slow:
+            agc = x6100_agc_fast;
+            break;
+        case x6100_agc_fast:
+            agc = x6100_agc_auto;
+            break;
+        case x6100_agc_auto:
+            agc = x6100_agc_off;
+            break;
+    }
+    cfg.cur.agc()->set((int32_t)agc);
+    voice_say_text_fmt("Auto gain %s mode", format_agc_str_get(agc));
+}
+
+void controls_toggle_att(button_data_t *data) {
+    bool new_val = toggle_param(*cfg.cur.att());
+    voice_say_bool("Attenuator", new_val);
+}
+
+void controls_toggle_pre(button_data_t *data) {
+    bool new_val = toggle_param(*cfg.cur.pre());
+    voice_say_bool("Preamplifier", new_val);
 }
 
 void controls_toggle_key_train(button_data_t *data) {
@@ -650,6 +687,41 @@ void controls_encoder_update(cfg_ctrl_t ctrl, int32_t diff, std::string &msg) {
             }
             break;
 
+        case CTRL_AGC:
+            i = update_param(*cfg.cur.agc(), diff);
+            snprintf(msg.data(), msg.capacity(), "AGC: %s", format_agc_str_get((x6100_agc_t)i));
+
+            if (diff) {
+                voice_say_text_fmt("Auto gain %s mode", format_agc_str_get((x6100_agc_t)i));
+            }
+            break;
+
+        case CTRL_ATT:
+            b = cfg.cur.att()->get();
+            if (diff) {
+                b = !b;
+                cfg.cur.att()->set(b);
+            }
+            snprintf(msg.data(), msg.capacity(), "ATT: %s", (b ? "On" : "Off"));
+
+            if (diff) {
+                voice_say_bool("Attenuator", b);
+            }
+            break;
+
+        case CTRL_PRE:
+            b = cfg.cur.pre()->get();
+            if (diff) {
+                b = !b;
+                cfg.cur.pre()->set(b);
+            }
+            snprintf(msg.data(), msg.capacity(), "PRE: %s", (b ? "On" : "Off"));
+
+            if (diff) {
+                voice_say_bool("Preamplifier", b);
+            }
+            break;
+
         case CTRL_CW_DECODER:
             b = cfg.cw.decoder()->get();
             if (diff) {
@@ -809,6 +881,13 @@ cfg_ctrl_t controls_encoder_get_next(encoder_binds_t encoder, cfg_ctrl_t current
 
 template <typename T>
 static inline bool toggle_param(Parameter<T> &param) {
+    bool new_val = !param.get();
+    param.set(new_val);
+    return new_val;
+}
+
+template <typename T>
+static inline bool toggle_param(ComputedParameter<T> &param) {
     bool new_val = !param.get();
     param.set(new_val);
     return new_val;

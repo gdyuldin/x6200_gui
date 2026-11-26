@@ -36,6 +36,8 @@ char *format_iambic_mode_str_get(x6100_iambic_mode_t val);
 
 char *format_comp_str_get(uint8_t comp);
 
+char *format_agc_str_get(x6100_agc_t val);
+
 #ifdef __cplusplus
 }
 #endif

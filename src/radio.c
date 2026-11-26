@@ -43,8 +43,8 @@
 #define IDLE_TIMEOUT        (1000)
 
 /* Fixed PA bias DAC values applied once at radio_init (not user settings). */
-#define BIAS_DRIVE_DEFAULT 450
-#define BIAS_FINAL_DEFAULT 650
+#define BIAS_DRIVE_DEFAULT 3310
+#define BIAS_FINAL_DEFAULT 3670
 
 #define FILTER_2_OFFSET 60
 #define FILTER_2_OFFSET_IN 20

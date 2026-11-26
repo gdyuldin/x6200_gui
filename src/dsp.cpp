@@ -786,9 +786,35 @@ static uint32_t bins_current_width_hz(void) {
     return w;
 }
 
+/* Map n source bins, spanning data_width Hz around the frame centre, onto on
+ * output bins spanning disp_width Hz.  The BASE fixes its TX span at 48 kHz
+ * whatever the zoom, so a narrower source must sit at its true width in the
+ * middle of the display instead of being stretched across it; a wider source is
+ * cropped the same way.  Bins outside the source span take floor_db, the rest
+ * are interpolated linearly between the two nearest source bins. */
+static void resample_span(const float *src, uint16_t n, float *out, uint16_t on,
+                          uint32_t data_width, uint32_t disp_width, float floor_db) {
+    const float ratio = (float)disp_width / (float)data_width;
+
+    for (uint16_t j = 0; j < on; j++) {
+        const float u = (float)j / (float)(on - 1);
+        const float x = (0.5f + (u - 0.5f) * ratio) * (float)(n - 1);
+
+        if (x < 0.0f || x > (float)(n - 1)) {
+            out[j] = floor_db;
+            continue;
+        }
+
+        const uint16_t i0 = (uint16_t)x;
+        const uint16_t i1 = (i0 + 1 < n) ? (uint16_t)(i0 + 1) : i0;
+
+        out[j] = src[i0] + (src[i1] - src[i0]) * (x - (float)i0);
+    }
+}
+
 /* X6200 flow: the BASE sends an already-computed spectrum (uint8 bins that
- * radio.c converts to dB, DC-centred order).  There is no FFT to run; resample
- * the bins to each frame subscriber's nfft and deliver directly.  Mirrors the
+ * radio.c converts to dB, DC-centred order).  There is no FFT to run; map the
+ * bins into the app-side display span and deliver directly.  Mirrors the
  * pre-merge X6200 path (samples[i] - 126, S-meter from the flow dbm). */
 void dsp_bins(const float *psd_db, uint16_t n, bool tx, uint32_t base_freq, int16_t dbm,
               uint32_t width_hz, int16_t noise_dbm) {
@@ -819,6 +845,12 @@ void dsp_bins(const float *psd_db, uint16_t n, bool tx, uint32_t base_freq, int1
 
     std::lock_guard<std::mutex> lock(frame_subs_mutex);
 
+    /* The display span follows the zoom, not the BASE: the BASE narrows its TX
+     * span to 48 kHz (and may decimate by another factor in RX), but the screen
+     * must not rescale when RX/TX changes, so the data is mapped into this. */
+    const uint32_t disp_width = bins_current_width_hz();
+    const uint32_t data_width = width_hz ? width_hz : disp_width;
+
     for (size_t i = 0; i < MAX_FRAME_SUBS; i++) {
         FrameSub &s = frame_subs[i];
         if (!s.used || !s.active.load(std::memory_order_acquire)) {
@@ -826,17 +858,14 @@ void dsp_bins(const float *psd_db, uint16_t n, bool tx, uint32_t base_freq, int1
         }
 
         float frame_out[s.nfft];
-        for (uint16_t j = 0; j < s.nfft; j++) {
-            uint32_t src = (uint32_t)j * n / s.nfft;
-            frame_out[j] = psd_db[src];
-        }
+        resample_span(psd_db, n, frame_out, s.nfft, data_width, disp_width, min);
 
         const dsp_frame_t frame = {
             .psd_db    = frame_out,
             .size      = s.nfft,
             .tx        = tx,
             .base_freq = base_freq,
-            .width_hz  = width_hz ? width_hz : bins_current_width_hz(),
+            .width_hz  = disp_width,
             .fft_dec   = 0,
             .min       = min,
             .max       = max,

@@ -63,6 +63,10 @@ typedef enum {
     CTRL_CW_PEAK_Q,
     CTRL_CW_ZAP,
 
+    CTRL_AGC,
+    CTRL_ATT,
+    CTRL_PRE,
+
     CTRL_FAST_ACCESS_LAST,
 
     /* APPs */

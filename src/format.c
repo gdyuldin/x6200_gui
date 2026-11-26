@@ -43,6 +43,21 @@ char *format_iambic_mode_str_get(x6100_iambic_mode_t val) {
     }
 }
 
+char *format_agc_str_get(x6100_agc_t val) {
+    switch (val) {
+        case x6100_agc_off:
+            return "Off";
+        case x6100_agc_slow:
+            return "Slow";
+        case x6100_agc_fast:
+            return "Fast";
+        case x6100_agc_auto:
+            return "Auto";
+        default:
+            return "?";
+    }
+}
+
 char *format_comp_str_get(uint8_t comp) {
     static char buf[8];
 
