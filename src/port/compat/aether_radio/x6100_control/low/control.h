@@ -115,7 +115,7 @@ static inline bool x6100_control_init(void) { return x6200_control_init(); }
 
 static inline void x6100_control_idle(void) { x6200_control_idle(); }
 
-static inline bool x6100_control_set_band(uint32_t freq) { return x6200_control_set_band(freq); }
+static inline bool x6100_control_set_band(uint32_t freq) { return false; }
 
 static inline x6200_mode_t x6100_to_x6200_mode(x6100_mode_t m) {
     switch (m) {

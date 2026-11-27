@@ -21,7 +21,7 @@
 #define UPDATE_UI_MS 40
 
 static const float min_pwr = 0.0f;
-static const float max_pwr = 10.0f;
+static const float max_pwr = 8.0f;
 
 static const float min_swr = 1.0f;
 static const float max_swr = 5.0f;
@@ -43,7 +43,7 @@ static lv_obj_t     *pwr_label;
 static lv_obj_t     *vswr_label;
 static lv_obj_t     *alc_label;
 
-/* One thick PWR bar with its 0-10 W scale and a peak tick, SWR and ALC as
+/* One thick PWR bar with its 0-8 W scale and a peak tick, SWR and ALC as
  * thin bars below, in the stock meter's colours (seg_color). The box
  * takes the meter and frequency boxes' width (the dial hides during TX),
  * in the small top bar's height, so it never hangs over the spectrum or an

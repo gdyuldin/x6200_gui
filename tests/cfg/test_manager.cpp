@@ -720,7 +720,7 @@ TEST_CASE("numeric validators clamp to the UI-derived ranges", "[manager][valida
     // Exceptions (ranges NOT taken from the UI clip).
     mgr.p_volume.set(500);                      // CTRL_VOL 0..55
     REQUIRE(mgr.p_volume.get() == 55);
-    mgr.p_pwr.set(-5.0f);                       // CTRL_PWR 0.1..10 (UI min was 0.0)
+    mgr.p_pwr.set(-5.0f);                       // CTRL_PWR 0.1..8 (UI min was 0.0)
     REQUIRE(mgr.p_pwr.get() == 0.1f);
     mgr.p_imic.set(200);                        // CTRL_IMIC 0..50 (UI max was 35)
     REQUIRE(mgr.p_imic.get() == 50);

@@ -663,7 +663,7 @@ std::string_view handle_ctl_lvl_x14(const CivPacketView &request, CivTxPacker &r
                 to_bcd_be(bcd, x_cw_pitch_2_ci(cfg.cw.key_tone()->get()), 3);
                 break;
             case 0x0a: // Get Tx power
-                to_bcd_be(bcd, std::round(cfg.pwr()->get() * 255 / 10), 3);
+                to_bcd_be(bcd, std::round(cfg.pwr()->get() * 255 / 8), 3);
                 break;
             case 0x15: // Get MONI level
                 to_bcd_be(bcd, cfg.moni()->get() * 255 / 100, 3);
@@ -689,7 +689,7 @@ std::string_view handle_ctl_lvl_x14(const CivPacketView &request, CivTxPacker &r
                 break;
             case 0x0a: // Set Tx power
                 {
-                    float pwr = static_cast<float>(bcd_val) * 10.0f / 255.0f;
+                    float pwr = static_cast<float>(bcd_val) * 8.0f / 255.0f;
                     cfg.pwr()->set(pwr);
                     break;
                 }
