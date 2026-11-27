@@ -76,6 +76,7 @@ static void on_vfo_att_change(Subject *subj, void *user_data);
 static void on_vfo_pre_change(Subject *subj, void *user_data);
 static void on_low_filter_change(Subject *subj, void *user_data);
 static void on_high_filter_change(Subject *subj, void *user_data);
+static void on_mode_demod_tap(Subject *subj, void *user_data);
 
 static void on_if_shift_change(Subject *subj, void *user_data);
 static void on_band_change(Subject *subj, void *user_data);
@@ -397,6 +398,7 @@ void radio_start() {
     subject_subscribe_and_notify((Subject*)cfg.cur.mode(), on_low_filter_change, NULL);
     subject_subscribe((Subject*)cfg.filter.high(), on_high_filter_change, NULL);
     subject_subscribe_and_notify((Subject*)cfg.cur.mode(), on_high_filter_change, NULL);
+    subject_subscribe_and_notify((Subject*)cfg.cur.mode(), on_mode_demod_tap, NULL);
 
     subject_subscribe_and_notify((Subject*)cfg.volume(), on_volume_change, NULL);
     subject_subscribe_and_notify((Subject*)cfg.cur.sql(), on_change_squelch, NULL);
@@ -798,6 +800,24 @@ static void on_vfo_mode_change(Subject *subj, void *user_data) {
     int32_t new_val = subject_i_get((SubjectInt*)subj);
     WITH_RADIO_LOCK(x6100_control_vfo_mode_set(vfo, new_val));
     LV_LOG_USER("Radio set vfo %i mode=%i", vfo, new_val);;
+}
+
+/* The digital modes run their own detection on the raw demodulator output;
+ * everything else needs the processed audio the DSP contract is built on. */
+static void on_mode_demod_tap(Subject *subj, void *user_data) {
+    (void)subj;
+    (void)user_data;
+
+    if (!ext_flow) {
+        return;
+    }
+
+    x6100_mode_t mode = cparam_i_get(cfg.cur.mode());
+    x6200_demod_tap_t tap = (mode == x6100_mode_lsb_dig || mode == x6100_mode_usb_dig)
+                                ? X6200_DEMOD_TAP_DEMOD
+                                : X6200_DEMOD_TAP_AUDIO;
+
+    WITH_RADIO_LOCK(x6200_control_ext_set_demod_tap(tap));
 }
 
 static void on_vfo_agc_change(Subject *subj, void *user_data) {
