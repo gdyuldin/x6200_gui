@@ -57,10 +57,6 @@
 
 #define WITH_RADIO_LOCK(fn) radio_lock(); fn; radio_unlock();
 
-/* fft_zoom_cw exponent (0..3 -> 1/2/4/8) sent to the BASE; the firmware applies
- * it only in CW/CWR, so the app sets it once and does not touch it per mode. */
-#define RADIO_CW_ZOOM 1
-
 /**********************
  *      TYPEDEFS
  **********************/
@@ -925,29 +921,36 @@ static void on_change_comp_ratio(Subject *subj, void *user_data) {
     }
 }
 
-/* X6200 bandwidth: fft_dec 0..3 = 384/192/96/48 kHz.  The UX "zoom"
- * (1/2/4/8) selects the fft_dec level.  fft_zoom_cw is set once here too;
- * the firmware applies it only in CW/CWR, so no per-mode re-apply is done. */
+/* X6200 bandwidth: fft_dec 0..3 = 384/192/96/48 kHz, fft_zoom_cw halves the
+ * span further in CW/CWR.  Both are exponents driven by the UX "zoom" value (a
+ * power of two): fft_dec saturates at 3 and the remaining steps feed
+ * fft_zoom_cw.  Non-CW modes always send fft_zoom_cw = 0. */
 static void radio_apply_bandwidth(void) {
     int32_t zoom = param_i_get(cfg.mode.zoom());
-    uint8_t fft_dec = 0;
+    uint8_t exp = 0;
 
-    while (zoom > 1 && fft_dec < 3) {
-        fft_dec++;
+    while ((zoom > 1) && (exp < 6)) {
+        exp++;
         zoom >>= 1;
     }
 
+    uint8_t fft_dec = (exp > 3) ? 3 : exp;
+
+    x6100_mode_t mode = (x6100_mode_t) cparam_i_get(cfg.cur.mode());
+    bool is_cw = (mode == x6100_mode_cw) || (mode == x6100_mode_cwr);
+    uint8_t cw_zoom = (is_cw && (exp > 3)) ? (uint8_t) (exp - 3) : 0;
+
     // WFM cannot be demodulated below a 192 kHz span: fft_dec is 0 or 1 only.
-    if ((cparam_i_get(cfg.cur.mode()) == x6100_mode_wfm) && (fft_dec > 1)) {
+    if ((mode == x6100_mode_wfm) && (fft_dec > 1)) {
         fft_dec = 1;
     }
 
     radio_lock();
     x6200_control_fft_dec_set(fft_dec);
-    x6200_control_fft_zoom_cw_set(RADIO_CW_ZOOM);
+    x6200_control_fft_zoom_cw_set(cw_zoom);
     radio_unlock();
 
-    dsp_set_bandwidth(fft_dec, RADIO_CW_ZOOM);
+    dsp_set_bandwidth(fft_dec, cw_zoom);
 }
 
 static void on_fw_zoom_change(Subject *subj, void *user_data) {

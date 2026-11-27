@@ -901,8 +901,15 @@ static void on_zoom_change(Subject *subj, void *user_data) {
     if (base_ver.rev < 8) {
         // OEM BASE >= 1.1.9 decimates in firmware but does not report fft_dec
         // back via flow_info, so the feedback path in dsp_samples() never fires
-        // and spectrum_factor stays at 1. Sync it locally instead.
-        set_spectrum_factor(new_zoom);
+        // and spectrum_factor stays at 1. Sync it locally instead.  The firmware
+        // decimates at most to fft_dec 3; extra CW steps go to fft_zoom_cw.
+        uint8_t exp = 0;
+        int32_t z = new_zoom;
+        while ((z > 1) && (exp < 3)) {
+            exp++;
+            z >>= 1;
+        }
+        set_spectrum_factor(exp > 1 ? exp : 1);
     }
 }
 

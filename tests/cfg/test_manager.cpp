@@ -894,7 +894,7 @@ TEST_CASE("freq_step/spectrum_factor default and clamp", "[manager]") {
 
     // Test for default values
     REQUIRE(mgr.p_mode_freq_step.get() == 500);
-    REQUIRE(mgr.p_mode_zoom.get() == 1);
+    REQUIRE(mgr.p_mode_zoom.get() == 4);
 
     mgr.p_mode_freq_step.set(20000);
     REQUIRE(mgr.p_mode_freq_step.get() == 10000);
@@ -905,6 +905,36 @@ TEST_CASE("freq_step/spectrum_factor default and clamp", "[manager]") {
     REQUIRE(mgr.p_mode_zoom.get() == 8);
     mgr.p_mode_zoom.set(0);
     REQUIRE(mgr.p_mode_zoom.get() == 1);
+}
+
+TEST_CASE("spectrum_factor defaults and clamp per mode group", "[manager]") {
+    TestDbGuard db;
+
+    struct {
+        x6100_mode_t mode;
+        int32_t      default_zoom;
+        int32_t      max_zoom;
+    } cases[] = {
+        {x6100_mode_usb,     4,  8},
+        {x6100_mode_usb_dig, 4,  8},
+        {x6100_mode_am,      4,  8},
+        {x6100_mode_nfm,     4,  8},
+        {x6100_mode_cw,      16, 64},
+        {x6100_mode_wfm,     1,  2},
+    };
+
+    for (auto &c : cases) {
+        SettingsManager mgr;
+        REQUIRE(store_save<int32_t>(StorageType::BAND, 5, "vfo", 0) == SUCCESS);
+        REQUIRE(store_save<int32_t>(StorageType::BAND, 5, "vfoa_mode", c.mode) == SUCCESS);
+        store_save<int32_t>(StorageType::GLOBAL, 0, "band_id", 5);
+        mgr.init_load();
+        REQUIRE(mgr.p_mode_zoom.get() == c.default_zoom);
+        mgr.p_mode_zoom.set(1000);
+        REQUIRE(mgr.p_mode_zoom.get() == c.max_zoom);
+        mgr.p_mode_zoom.set(0);
+        REQUIRE(mgr.p_mode_zoom.get() == 1);
+    }
 }
 
 TEST_CASE("cur_filter_* per category from DB-seeded filter pair", "[manager]") {

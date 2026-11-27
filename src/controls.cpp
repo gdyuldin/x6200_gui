@@ -8,6 +8,7 @@
 #include "cw.h"
 #include "voice.h"
 #include "format.h"
+#include "dsp.h"
 
 
 extern "C" {
@@ -41,7 +42,7 @@ static std::map<cfg_ctrl_t, std::string> control_name_voice{
     {CTRL_IMIC, "Internal microphone gain"},
     {CTRL_MONI, "Monitor level"},
 
-    {CTRL_SPECTRUM_FACTOR, "Zoom level"},
+    {CTRL_SPECTRUM_FACTOR, "Span level"},
     {CTRL_COMP, "Compressor ratio"},
     {CTRL_VOX_ON, "VOX switcher"},
     {CTRL_VOX_GAIN, "VOX gain"},
@@ -354,7 +355,7 @@ void controls_encoder_update(cfg_ctrl_t ctrl, int32_t diff, std::string &msg) {
             }
             break;
 
-        case CTRL_SPECTRUM_FACTOR:
+        case CTRL_SPECTRUM_FACTOR: {
             i = cfg.mode.zoom()->get();
             if (diff != 0) {
                 if (diff > 0) {
@@ -365,12 +366,14 @@ void controls_encoder_update(cfg_ctrl_t ctrl, int32_t diff, std::string &msg) {
                 cfg.mode.zoom()->set(i);
                 i = cfg.mode.zoom()->get();
             }
-            snprintf(msg.data(), msg.capacity(), "Zoom: x%i", i);
+            int32_t span_khz = (int32_t) (FFT_FULL_WIDTH_HZ / 1000 / i);
+            snprintf(msg.data(), msg.capacity(), "Span: %i kHz", span_khz);
 
             if (diff) {
-                voice_say_int("Zoom", i);
+                voice_say_int("Span", span_khz);
             }
             break;
+        }
 
         case CTRL_COMP:
             i = update_param(*cfg.dsp.comp(), diff);

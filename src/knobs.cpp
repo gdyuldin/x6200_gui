@@ -20,6 +20,7 @@
 #include "buttons.h"
 #include "cfg/cfg_api.h"
 #include "format.h"
+#include "dsp.h"
 #include "pubsub_ids.h"
 
 extern "C" {
@@ -121,6 +122,19 @@ struct ControlComp : public ControlSubjBase<int32_t> {
     std::string to_str() { return std::string(format_comp_str_get(subj->get())); }
 };
 
+/* The spectrum zoom subject holds a power-of-two divisor of the full span; show
+ * the resulting bandwidth, matching the value line in controls.cpp. */
+struct ControlSpan : public ControlSubjBase<int32_t> {
+    using ControlSubjBase<int32_t>::ControlSubjBase;
+    std::string to_str() {
+        int32_t zoom = subj->get();
+        if (zoom < 1) {
+            zoom = 1;
+        }
+        return std::to_string((int32_t) (FFT_FULL_WIDTH_HZ / 1000 / zoom)) + " kHz";
+    }
+};
+
 
 /* Knob info - class for displaying information about knobs */
 
@@ -197,7 +211,7 @@ static std::map<int, std::unique_ptr<Control>> make_controls() {
     add(CTRL_HMIC, new ControlSubjInt("H-MIC gain", cfg.hmic()));
     add(CTRL_IMIC, new ControlSubjInt("I-MIC gain", cfg.imic()));
     add(CTRL_MONI, new ControlSubjInt("Moni level", cfg.moni()));
-    add(CTRL_SPECTRUM_FACTOR, new ControlSubjInt("Zoom", cfg.mode.zoom()));
+    add(CTRL_SPECTRUM_FACTOR, new ControlSpan("Span", cfg.mode.zoom()));
     add(CTRL_COMP, new ControlComp("Compressor", cfg.dsp.comp()));
 
     add(CTRL_VOX_ON, new ControlSubjOnOff("VOX", cfg.vox.on()));

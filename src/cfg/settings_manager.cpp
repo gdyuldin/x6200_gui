@@ -609,11 +609,15 @@ int32_t SettingsManager::filter_high_validate(int32_t v) {
 int32_t SettingsManager::zoom_validate(int32_t v) {
     uint32_t v_u = std::max(static_cast<uint32_t>(v), 1u);
     int p = 31 - __builtin_clz(v_u);
-    p = std::min(p, 3);
+    int max_exp = 3;
     // WFM spans less than 192 kHz cannot be demodulated: fft_dec is 0 or 1 only.
     if (p_mode_zoom.context_id() == MODE_GROUP_WFM) {
-        p = std::min(p, 1);
+        max_exp = 1;
+    } else if (p_mode_zoom.context_id() == MODE_GROUP_CW) {
+        // Past the fft_dec limit CW narrows further through fft_zoom_cw (0..3).
+        max_exp = 6;
     }
+    p = std::min(p, max_exp);
     return 1 << p;
 }
 
@@ -843,8 +847,13 @@ int32_t SettingsManager::mode_group_freq_step_default(ModeGroup group) {
 
 int32_t SettingsManager::mode_group_zoom_default(ModeGroup group) {
     switch (group) {
-        case MODE_GROUP_CW:
+        case MODE_GROUP_SSB:
+        case MODE_GROUP_DIGI:
+        case MODE_GROUP_AM:
+        case MODE_GROUP_FM:
             return 4;
+        case MODE_GROUP_CW:
+            return 16;
         default:
             return 1;
     }

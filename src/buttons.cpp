@@ -186,7 +186,7 @@ static button_data_t btn_moni_lvl  = make_encoder_btn(moni_level_label_getter, C
 
 /* MFK */
 
-static button_data_t btn_zoom      = make_encoder_btn("Spectrum\nZoom", CTRL_SPECTRUM_FACTOR);
+static button_data_t btn_zoom      = make_encoder_btn("Spectrum\nSpan", CTRL_SPECTRUM_FACTOR);
 static button_data_t btn_ant       = make_encoder_btn("Antenna", CTRL_ANT);
 static button_data_t btn_rit       = make_encoder_btn(rit_label_getter, CTRL_RIT, (Subject*)cfg.rit());
 static button_data_t btn_xit       = make_encoder_btn(xit_label_getter, CTRL_XIT, (Subject*)cfg.xit());
