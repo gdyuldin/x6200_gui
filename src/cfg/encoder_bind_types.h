@@ -67,6 +67,8 @@ typedef enum {
     CTRL_ATT,
     CTRL_PRE,
 
+    CTRL_CW_FILTER_SHIFT,
+
     CTRL_FAST_ACCESS_LAST,
 
     /* APPs */

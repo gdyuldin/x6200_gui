@@ -232,6 +232,7 @@ TEST_CASE("parameter accessors are available for the extended global params", "[
     REQUIRE(cfg.filter.low() != nullptr);
     REQUIRE(cfg.filter.high() != nullptr);
     REQUIRE(cfg.filter.bw() != nullptr);
+    REQUIRE(cfg.filter.shift() != nullptr);
 
     // Preseeded values load through the accessors.
     REQUIRE(param_i_get(cfg.cw.key_tone()) == 800);

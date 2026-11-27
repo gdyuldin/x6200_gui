@@ -70,6 +70,7 @@ static const char * tx_power_label_getter();
 static const char * filter_low_label_getter();
 static const char * filter_high_label_getter();
 static const char * filter_bw_label_getter();
+static const char * filter_shift_label_getter();
 
 static const char * mic_sel_label_getter();
 static const char * h_mic_gain_label_getter();
@@ -179,6 +180,7 @@ static button_data_t btn_tx_pwr = make_encoder_btn(tx_power_label_getter, CTRL_P
 static button_data_t btn_flt_low  = make_encoder_btn(filter_low_label_getter, CTRL_FILTER_LOW, (Subject*)cfg.filter.low());
 static button_data_t btn_flt_high = make_encoder_btn(filter_high_label_getter, CTRL_FILTER_HIGH, (Subject*)cfg.filter.high());
 static button_data_t btn_flt_bw   = make_encoder_btn(filter_bw_label_getter, CTRL_FILTER_BW, (Subject*)cfg.filter.bw());
+static button_data_t btn_flt_shift = make_encoder_btn(filter_shift_label_getter, CTRL_CW_FILTER_SHIFT, (Subject*)cfg.filter.shift());
 static button_data_t btn_mic_sel   = make_encoder_btn(mic_sel_label_getter, CTRL_MIC, (Subject*)cfg.mic());
 static button_data_t btn_hmic_gain = make_encoder_btn(h_mic_gain_label_getter, CTRL_HMIC, (Subject*)cfg.hmic());
 static button_data_t btn_imic_hain = make_encoder_btn(i_mic_gain_label_getter, CTRL_IMIC, (Subject*)cfg.imic());
@@ -490,7 +492,7 @@ static buttons_page_t page_dfn_3 = {
 
 /* DFL pages */
 static buttons_page_t page_dfl_1 = {
-    {&btn_flt_low, &btn_flt_high, &btn_flt_bw}
+    {&btn_flt_low, &btn_flt_high, &btn_flt_bw, &btn_flt_shift}
 };
 
 /* App pages */
@@ -915,18 +917,24 @@ static const char * tx_power_label_getter() {
 
 static const char * filter_low_label_getter() {
     static char buf[22];
-    sprintf(buf, "Filter low:\n%i Hz", cfg.filter.low()->get());
+    sprintf(buf, "Filter low:\n%+i Hz", cfg.filter.low()->get());
     return buf;
 }
 static const char * filter_high_label_getter() {
     static char buf[22];
-    sprintf(buf, "Filter high:\n%i Hz", cfg.filter.high()->get());
+    sprintf(buf, "Filter high:\n%+i Hz", cfg.filter.high()->get());
     return buf;
 }
 
 static const char * filter_bw_label_getter() {
     static char buf[22];
     sprintf(buf, "Filter BW:\n%i Hz", cfg.filter.bw()->get());
+    return buf;
+}
+
+static const char * filter_shift_label_getter() {
+    static char buf[28];
+    sprintf(buf, "Filter shift:\n%+i Hz", cfg.filter.shift()->get());
     return buf;
 }
 

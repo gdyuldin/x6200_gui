@@ -964,15 +964,24 @@ TEST_CASE("cur_filter_* per category from DB-seeded filter pair", "[manager]") {
         REQUIRE(mgr.cp_cur_filter_high.get() == 6000);
         REQUIRE(mgr.cp_cur_filter_bw.get() == 6000);
     }
-    // CW: centred on key_tone
+    // CW: signed pair mirrors the stored edges directly (0 stays between).
     {
         SettingsManager mgr;
-        // BW = 400, save low=0, high=bw
-        init_filter_manager(mgr, db, x6100_mode_cw,  MODE_GROUP_CW, 0, 400);
-        auto key_tone = mgr.p_key_tone.get();
-        REQUIRE(mgr.cp_cur_filter_low.get() == key_tone - 200);
-        REQUIRE(mgr.cp_cur_filter_high.get() == key_tone + 200);
+        init_filter_manager(mgr, db, x6100_mode_cw,  MODE_GROUP_CW, -200, 200);
+        REQUIRE(mgr.cp_cur_filter_low.get() == -200);
+        REQUIRE(mgr.cp_cur_filter_high.get() == 200);
         REQUIRE(mgr.cp_cur_filter_bw.get() == 400);
+        REQUIRE(mgr.cp_cur_filter_shift.get() == 0);
+    }
+    // CW: a stored lower edge that breaks the key-tone DC rule is clamped on
+    // load (key_tone=700 -> low must be > 150-700 = -550); the upper edge is
+    // not moved by a direct/loaded single-edge clamp.
+    {
+        SettingsManager mgr;
+        init_filter_manager(mgr, db, x6100_mode_cw,  MODE_GROUP_CW, -1000, 1000);
+        REQUIRE(mgr.cp_cur_filter_low.get() == -549);
+        REQUIRE(mgr.cp_cur_filter_high.get() == 1000);
+        REQUIRE(mgr.cp_cur_filter_bw.get() == 1549);
     }
 }
 
@@ -1037,41 +1046,41 @@ TEST_CASE("cp_cur_filter_low/high.set reverse into MODE filter params", "[manage
         REQUIRE(mgr.cp_cur_filter_high.get() == 2500);
         REQUIRE(mgr.cp_cur_filter_bw.get() == 2500);
     }
-    // CW: low/high map back to filter_high = 2*(key_tone -/+ v).
+    // CW: signed edges write straight into the MODE pair, clamped to range.
     {
         SettingsManager mgr;
-        init_filter_manager(mgr, db, x6100_mode_cw, MODE_GROUP_CW, 100, 300);
-        mgr.p_key_tone.set(600);
-        mgr.cp_cur_filter_low.set(200);
-        REQUIRE(mgr.cp_cur_filter_low.get() == 200);
-        REQUIRE(mgr.cp_cur_filter_high.get() == 1000);
-        REQUIRE(mgr.cp_cur_filter_bw.get() == 800);
+        init_filter_manager(mgr, db, x6100_mode_cw, MODE_GROUP_CW, -300, 300);
+        mgr.p_key_tone.set(700);
 
-        mgr.cp_cur_filter_high.set(700);
-        REQUIRE(mgr.cp_cur_filter_high.get() == 700);
-        REQUIRE(mgr.cp_cur_filter_low.get() == 500);
+        mgr.cp_cur_filter_low.set(-100);
+        REQUIRE(mgr.cp_cur_filter_low.get() == -100);
+        REQUIRE(mgr.cp_cur_filter_high.get() == 300);
+        REQUIRE(mgr.cp_cur_filter_bw.get() == 400);
 
-        mgr.p_key_tone.set(800);
-        REQUIRE(mgr.cp_cur_filter_high.get() == 900);
-        REQUIRE(mgr.cp_cur_filter_low.get() == 700);
-    }
-    // CW: check, when half bw > key tone
-    {
-        SettingsManager mgr;
-        init_filter_manager(mgr, db, x6100_mode_cw, MODE_GROUP_CW, 100, 300);
-        mgr.p_key_tone.set(600);
-        mgr.cp_cur_filter_high.set(1400);
-        REQUIRE(mgr.cp_cur_filter_low.get() == 0);
-        REQUIRE(mgr.cp_cur_filter_high.get() == 1400);
-        REQUIRE(mgr.cp_cur_filter_bw.get() == 1400);
+        mgr.cp_cur_filter_high.set(500);
+        REQUIRE(mgr.cp_cur_filter_high.get() == 500);
+        REQUIRE(mgr.cp_cur_filter_low.get() == -100);
 
-        mgr.cp_cur_filter_high.set(1300);
-        REQUIRE(mgr.cp_cur_filter_high.get() == 1300);
-        REQUIRE(mgr.cp_cur_filter_low.get() == 0);
-
+        // 0 must stay strictly between the edges.
         mgr.cp_cur_filter_low.set(100);
-        REQUIRE(mgr.cp_cur_filter_high.get() == 1100);
-        REQUIRE(mgr.cp_cur_filter_low.get() == 100);
+        REQUIRE(mgr.cp_cur_filter_low.get() == -50);
+        mgr.cp_cur_filter_high.set(-100);
+        REQUIRE(mgr.cp_cur_filter_high.get() == 50);
+
+        // Direct edits clamp to the signed-edge bounds; in CW the lower edge is
+        // further limited by the key-tone DC rule (low > 150 - key_tone).
+        mgr.cp_cur_filter_low.set(-99999);
+        REQUIRE(mgr.cp_cur_filter_low.get() == -549); // 150 - 700 + 1
+        mgr.cp_cur_filter_high.set(99999);
+        REQUIRE(mgr.cp_cur_filter_high.get() == 5000);
+    }
+    // CWR: direct high edit clamps to key_tone - 150.
+    {
+        SettingsManager mgr;
+        init_filter_manager(mgr, db, x6100_mode_cwr, MODE_GROUP_CW, -300, 300);
+        mgr.p_key_tone.set(700);
+        mgr.cp_cur_filter_high.set(99999);
+        REQUIRE(mgr.cp_cur_filter_high.get() == 549); // 700 - 150 - 1
     }
 }
 
@@ -1105,24 +1114,34 @@ TEST_CASE("cp_cur_filter_bw.set reverse per category", "[manager]") {
         REQUIRE(mgr.cp_cur_filter_high.get() == 6000);
         REQUIRE(mgr.cp_cur_filter_bw.get() == 6000);
     }
-    // CW: filter_high == bw (no symmetric low/high rewrite). The cur_* edges
-    // are then centred on key_tone with offset filter_high/2.
+    // CW: keep the centre, re-symmetrise the signed pair about it within the
+    // 0-between-edges constraint; the key-tone DC rule is enforced last.
     {
         SettingsManager mgr;
-        init_filter_manager(mgr, db, x6100_mode_cw, MODE_GROUP_CW,  500, 3000);
+        init_filter_manager(mgr, db, x6100_mode_cw, MODE_GROUP_CW, -200, 200);
         mgr.p_key_tone.set(700);
-        mgr.cp_cur_filter_bw.set(2000);
-        REQUIRE(mgr.cp_cur_filter_low.get() == 0);
-        REQUIRE(mgr.cp_cur_filter_high.get() == 2000);
-        REQUIRE(mgr.cp_cur_filter_bw.get() == 2000);
+        mgr.cp_cur_filter_bw.set(1000);
+        REQUIRE(mgr.cp_cur_filter_low.get() == -500);
+        REQUIRE(mgr.cp_cur_filter_high.get() == 500);
+        REQUIRE(mgr.cp_cur_filter_bw.get() == 1000);
 
-        mgr.p_key_tone.set(900);
-        REQUIRE(mgr.cp_cur_filter_low.get() == 0);
-        REQUIRE(mgr.cp_cur_filter_high.get() == 2000);
-
-        mgr.p_key_tone.set(1100);
-        REQUIRE(mgr.cp_cur_filter_low.get() == 100);
-        REQUIRE(mgr.cp_cur_filter_high.get() == 2100);
+        // Width below the 100 Hz CW minimum clamps.
+        mgr.cp_cur_filter_bw.set(10);
+        REQUIRE(mgr.cp_cur_filter_low.get() == -50);
+        REQUIRE(mgr.cp_cur_filter_high.get() == 50);
+        REQUIRE(mgr.cp_cur_filter_bw.get() == 100);
+    }
+    // CW: an off-centre pair keeps the centre while 0 stays between the edges.
+    {
+        SettingsManager mgr;
+        init_filter_manager(mgr, db, x6100_mode_cw, MODE_GROUP_CW, -100, 500);
+        mgr.p_key_tone.set(700);
+        REQUIRE(mgr.cp_cur_filter_shift.get() == 200);
+        mgr.cp_cur_filter_bw.set(400);
+        // Centre is clamped to width/2 - 50 = 150 so low stays <= -50.
+        REQUIRE(mgr.cp_cur_filter_low.get() == -50);
+        REQUIRE(mgr.cp_cur_filter_high.get() == 350);
+        REQUIRE(mgr.cp_cur_filter_bw.get() == 400);
     }
 }
 
@@ -1153,7 +1172,7 @@ TEST_CASE("switch_mode recomputes cur_filter_* for the new mode's pair", "[manag
         REQUIRE(store_save<int32_t>(StorageType::BAND, 5, "vfoa_mode", x6100_mode_usb) == SUCCESS);
         REQUIRE(store_save<int32_t>(StorageType::MODE, MODE_GROUP_SSB, "filter_low", 500) == SUCCESS);
         REQUIRE(store_save<int32_t>(StorageType::MODE, MODE_GROUP_SSB, "filter_high", 3000) == SUCCESS);
-        REQUIRE(store_save<int32_t>(StorageType::MODE, MODE_GROUP_CW, "filter_low", 0) == SUCCESS);
+        REQUIRE(store_save<int32_t>(StorageType::MODE, MODE_GROUP_CW, "filter_low", -200) == SUCCESS);
         REQUIRE(store_save<int32_t>(StorageType::MODE, MODE_GROUP_CW, "filter_high", 200) == SUCCESS);
     }
 
@@ -1166,12 +1185,80 @@ TEST_CASE("switch_mode recomputes cur_filter_* for the new mode's pair", "[manag
     // Switch to CW via cp_cur_mode: writes the VFO mode, triggers switch_mode(),
     // loads the CW filter pair, recomputes cur_* for the CW category.
     mgr.cp_cur_mode.set(x6100_mode_cw);
-    mgr.p_key_tone.set(700);
 
     REQUIRE(mgr.current_mode_group_id() == MODE_GROUP_CW);
-    REQUIRE(mgr.cp_cur_filter_low.get() == 600);  // key_tone - high/2
-    REQUIRE(mgr.cp_cur_filter_high.get() == 800); // key_tone + high/2
-    REQUIRE(mgr.cp_cur_filter_bw.get() == 200);
+    REQUIRE(mgr.cp_cur_filter_low.get() == -200);
+    REQUIRE(mgr.cp_cur_filter_high.get() == 200);
+    REQUIRE(mgr.cp_cur_filter_bw.get() == 400);
+    REQUIRE(mgr.cp_cur_filter_shift.get() == 0);
+}
+
+TEST_CASE("cw_filter_normalize shifts the pair on CW/CWR switch and key-tone change", "[manager]") {
+    TestDbGuard db;
+
+    // SSB start, CW pair seeded off-centre.
+    SettingsManager mgr;
+    init_filter_manager(mgr, db, x6100_mode_usb, MODE_GROUP_SSB, 500, 3000);
+    store_save<int32_t>(StorageType::MODE, MODE_GROUP_CW, "filter_low", -500);
+    store_save<int32_t>(StorageType::MODE, MODE_GROUP_CW, "filter_high", 100);
+
+    mgr.cp_cur_mode.set(x6100_mode_cw);
+    // key_tone default 700: 700 - 500 = 200 > 150, pair already valid.
+    REQUIRE(mgr.cp_cur_filter_low.get() == -500);
+    REQUIRE(mgr.cp_cur_filter_high.get() == 100);
+    REQUIRE(mgr.cp_cur_filter_bw.get() == 600);
+
+    // Lower the key tone so CW needs the pair shifted up (width preserved).
+    mgr.p_key_tone.set(400);
+    REQUIRE(mgr.cp_cur_filter_low.get() == -249); // 150 - 400 + 1
+    REQUIRE(mgr.cp_cur_filter_high.get() == 351);
+    REQUIRE(mgr.cp_cur_filter_bw.get() == 600);
+
+    // Switch CW -> CWR: the highest audio edge must clear DC, so shift down.
+    mgr.cp_cur_mode.set(x6100_mode_cwr);
+    REQUIRE(mgr.cp_cur_mode.get() == x6100_mode_cwr);
+    REQUIRE(mgr.cp_cur_filter_low.get() == -351);
+    REQUIRE(mgr.cp_cur_filter_high.get() == 249); // 400 - 150 - 1
+    REQUIRE(mgr.cp_cur_filter_bw.get() == 600);
+}
+
+TEST_CASE("cp_cur_filter_shift.set moves the CW pair preserving width", "[manager]") {
+    TestDbGuard db;
+
+    SettingsManager mgr;
+    init_filter_manager(mgr, db, x6100_mode_cw, MODE_GROUP_CW, -200, 200);
+    mgr.p_key_tone.set(700);
+
+    mgr.cp_cur_filter_shift.set(100);
+    REQUIRE(mgr.cp_cur_filter_low.get() == -100);
+    REQUIRE(mgr.cp_cur_filter_high.get() == 300);
+    REQUIRE(mgr.cp_cur_filter_bw.get() == 400);
+    REQUIRE(mgr.cp_cur_filter_shift.get() == 100);
+
+    // A requested centre that would push an edge across 0 clamps so 0 stays
+    // between the edges (centre <= width/2 - 50 = 150 here).
+    mgr.cp_cur_filter_shift.set(1000);
+    REQUIRE(mgr.cp_cur_filter_low.get() == -50);
+    REQUIRE(mgr.cp_cur_filter_high.get() == 350);
+    REQUIRE(mgr.cp_cur_filter_bw.get() == 400);
+    REQUIRE(mgr.cp_cur_filter_shift.get() == 150);
+
+    // The key-tone DC rule is enforced on top of the shift.
+    mgr.cp_cur_filter_shift.set(-150);
+    REQUIRE(mgr.cp_cur_filter_bw.get() == 400);
+    REQUIRE(mgr.cp_cur_filter_low.get() >= 150 - mgr.p_key_tone.get() + 1);
+
+    // A low key tone with a wide pair: the shift clamps to the DC rule and the
+    // width is still preserved (edges are not clamped individually).
+    {
+        SettingsManager wide;
+        init_filter_manager(wide, db, x6100_mode_cw, MODE_GROUP_CW, -300, 300);
+        wide.p_key_tone.set(400);
+        wide.cp_cur_filter_shift.set(-1000);
+        REQUIRE(wide.cp_cur_filter_low.get() == -249); // 150 - 400 + 1
+        REQUIRE(wide.cp_cur_filter_high.get() == 351);
+        REQUIRE(wide.cp_cur_filter_bw.get() == 600);
+    }
 }
 
 TEST_CASE("init_load preserves transverter frequency inside HW range", "[manager][transverter]") {

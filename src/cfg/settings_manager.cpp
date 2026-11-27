@@ -69,6 +69,8 @@ SettingsManager::SettingsManager()
       cp_cur_filter_high([this]() { return cur_filter_high_compute(); },
                          [this](int32_t v) { cur_filter_high_reverse(v); }),
       cp_cur_filter_bw([this]() { return cur_filter_bw_compute(); }, [this](int32_t v) { cur_filter_bw_reverse(v); }),
+      cp_cur_filter_shift([this]() { return cur_filter_shift_compute(); },
+                          [this](int32_t v) { cur_filter_shift_reverse(v); }),
 
       // Computed effective squelch: p_sql_fm for NFM/WFM, p_squelch otherwise.
       // Sources (p_squelch, p_sql_fm, cp_cur_mode) are bound in init_load().
@@ -93,6 +95,8 @@ void SettingsManager::reset_state() {
     band_id_obs_.reset();
     vfoa_freq_obs_.reset();
     vfob_freq_obs_.reset();
+    cw_filter_obs_.reset();
+    key_tone_obs_.reset();
 
     // Unbind every computed parameter from its sources.
     cp_fg_freq.clear_sources();
@@ -104,6 +108,7 @@ void SettingsManager::reset_state() {
     cp_cur_filter_low.clear_sources();
     cp_cur_filter_high.clear_sources();
     cp_cur_filter_bw.clear_sources();
+    cp_cur_filter_shift.clear_sources();
     cp_cur_sql.clear_sources();
 
     // Restore every registered parameter to its construction-time default and
@@ -249,9 +254,12 @@ void SettingsManager::init_load(void (*on_db_error)(const char *msg)) {
         cp_cur_filter_high.bind(p_key_tone);
         cp_cur_filter_bw.bind(cp_cur_filter_low);
         cp_cur_filter_bw.bind(cp_cur_filter_high);
+        cp_cur_filter_shift.bind(cp_cur_filter_low);
+        cp_cur_filter_shift.bind(cp_cur_filter_high);
         cp_cur_filter_low.recompute();
         cp_cur_filter_high.recompute();
         cp_cur_filter_bw.recompute();
+        cp_cur_filter_shift.recompute();
 
         // Bind the effective squelch to both stored squelch params and the
         // current mode, then recompute from the freshly loaded values.
@@ -275,6 +283,15 @@ void SettingsManager::init_load(void (*on_db_error)(const char *msg)) {
     // Subscribe an observer that calls switch_mode() whenever the current mode
     // changes (e.g. from cp_cur_mode.set() or a VFO switch).
     switch_mode_obs_ = Subscription(cp_cur_mode.subscribe(switch_mode_observer_cb, this));
+
+    // Normalise the CW/CWR filter pair after a mode change (a CW<->CWR switch
+    // keeps the same mode group, so switch_mode() is a no-op there) and after a
+    // key-tone change. Subscribed after switch_mode_obs_ so the mode params are
+    // already loaded when the normalisation runs.
+    cw_filter_obs_ = Subscription(cp_cur_mode.subscribe(cw_filter_obs_cb, this));
+    key_tone_obs_  = Subscription(p_key_tone.subscribe(key_tone_obs_cb, this));
+
+    cw_filter_normalize();
 }
 
 void SettingsManager::on_mode_filter_low_not_found() {
@@ -363,6 +380,7 @@ void SettingsManager::switch_mode(ModeGroup new_group_id) {
     cp_cur_filter_low.recompute();
     cp_cur_filter_high.recompute();
     cp_cur_filter_bw.recompute();
+    cp_cur_filter_shift.recompute();
 }
 
 void SettingsManager::flush_all() {
@@ -551,7 +569,15 @@ SettingsManager::FilterMode SettingsManager::filter_mode(int32_t mode) const {
 
 int32_t SettingsManager::filter_low_validate(int32_t v) {
     switch (p_mode_filter_low.context_id()) {
-        case MODE_GROUP_CW:
+        case MODE_GROUP_CW: {
+            // Signed lower edge: strictly below 0, at least 50 Hz from 0. In CW
+            // the key-tone shift also requires key_tone + low > 150.
+            int32_t min_low = kFilterEdgeMin;
+            if (cp_cur_mode.get() == x6100_mode_cw) {
+                min_low = std::max(min_low, kCwDcGuardHz - p_key_tone.get() + 1);
+            }
+            return clip(v, min_low, -50);
+        }
         case MODE_GROUP_AM:
         case MODE_GROUP_FM:
         case MODE_GROUP_WFM:
@@ -567,6 +593,15 @@ int32_t SettingsManager::filter_low_validate(int32_t v) {
 
 int32_t SettingsManager::filter_high_validate(int32_t v) {
     switch (p_mode_filter_high.context_id()) {
+        case MODE_GROUP_CW: {
+            // Signed upper edge: strictly above 0, at least 50 Hz from 0. In CWR
+            // the key-tone shift also requires key_tone - high > 150.
+            int32_t max_high = kFilterEdgeMax;
+            if (cp_cur_mode.get() == x6100_mode_cwr) {
+                max_high = std::min(max_high, p_key_tone.get() - kCwDcGuardHz - 1);
+            }
+            return clip(v, 50, max_high);
+        }
         case MODE_GROUP_WFM:
             return 45000;
         case MODE_GROUP_FM: {
@@ -616,91 +651,77 @@ int32_t SettingsManager::zoom_validate(int32_t v) {
 int32_t SettingsManager::cur_filter_low_compute() {
     // Current mode category drives the edge mapping. The filter params are
     // MODE-scoped to cp_cur_mode.get() (matches mode_id_ at steady state).
-    int32_t low;
     switch (filter_mode(cp_cur_mode.get())) {
         case FilterMode::AM:
         case FilterMode::FM:
         case FilterMode::WFM:
             return 0;
         case FilterMode::CW:
-            // Low can't be negative
-            low = p_key_tone.get() - p_mode_filter_high.get() / 2;
-            return std::max(0, low);
         case FilterMode::SSB:
         default:
+            // CW and SSB both store the lower edge directly (signed for CW).
             return p_mode_filter_low.get();
     }
 }
 
 int32_t SettingsManager::cur_filter_high_compute() {
-    int32_t low;
-    switch (filter_mode(cp_cur_mode.get())) {
-        case FilterMode::SSB:
-        case FilterMode::AM:
-        case FilterMode::FM:
-        case FilterMode::WFM:
-        default:
-            return p_mode_filter_high.get();
-        case FilterMode::CW:
-            low = p_key_tone.get() - p_mode_filter_high.get() / 2;
-            low = std::max(0, low);
-            return low + p_mode_filter_high.get();
-    }
+    // CW and SSB store the upper edge directly (signed for CW); AM/FM/WFM
+    // store the edge in filter_high too.
+    return p_mode_filter_high.get();
 }
 
 int32_t SettingsManager::cur_filter_bw_compute() {
     return cp_cur_filter_high.get() - cp_cur_filter_low.get();
 }
 
+int32_t SettingsManager::cur_filter_shift_compute() {
+    return (cp_cur_filter_low.get() + cp_cur_filter_high.get()) / 2;
+}
+
 void SettingsManager::cur_filter_low_reverse(int32_t v) {
     switch (filter_mode(cp_cur_mode.get())) {
-        case FilterMode::SSB:
-            p_mode_filter_low.set(v);
-            break;
         case FilterMode::AM:
         case FilterMode::FM:
         case FilterMode::WFM:
             // no-op: low is always 0 for AM/FM/WFM.
             break;
         case FilterMode::CW:
-            // filter_high is centred on key_tone: low = key_tone - high/2.
-            p_mode_filter_high.set(2 * (p_key_tone.get() - v));
+        case FilterMode::SSB:
+        default:
+            p_mode_filter_low.set(v);
             break;
     }
 }
 
 void SettingsManager::cur_filter_high_reverse(int32_t v) {
-    switch (filter_mode(cp_cur_mode.get())) {
-        case FilterMode::SSB:
-        case FilterMode::AM:
-        case FilterMode::FM:
-        case FilterMode::WFM:
-            p_mode_filter_high.set(v);
-            break;
-        case FilterMode::CW:
-            {
-                int32_t expected_low = 2 * p_key_tone.get() - v;
-                int32_t p_high_val = 2 * (v - p_key_tone.get());
-                if (expected_low < 0) {
-                    p_high_val = v;
-                }
-                p_mode_filter_high.set(p_high_val);
-            }
-            break;
+    p_mode_filter_high.set(v);
+}
+
+void SettingsManager::cur_filter_shift_reverse(int32_t v) {
+    if (filter_mode(cp_cur_mode.get()) != FilterMode::CW) {
+        return;
     }
+    const int32_t bw = p_mode_filter_high.get() - p_mode_filter_low.get();
+    int32_t       min_center;
+    int32_t       max_center;
+    cw_filter_center_bounds(bw, min_center, max_center);
+    const int32_t new_low = clip(v, min_center, max_center) - bw / 2;
+    p_mode_filter_low.set(new_low);
+    p_mode_filter_high.set(new_low + bw);
+    cw_filter_normalize();
 }
 
 void SettingsManager::cur_filter_bw_reverse(int32_t v) {
-    v = clip(v, 10, 6000);
     switch (filter_mode(cp_cur_mode.get())) {
         case FilterMode::AM:
         case FilterMode::FM:
         case FilterMode::WFM:
             // bw == filter_high in AM/FM/WFM (low is 0).
-            p_mode_filter_high.set(v);
+            p_mode_filter_high.set(clip(v, 10, 6000));
             break;
         case FilterMode::SSB:
             {
+                v = clip(v, 10, 6000);
                 const int32_t mid  = (p_mode_filter_low.get() + p_mode_filter_high.get()) / 2;
                 int32_t       low  = mid - v / 2;
                 int32_t       high = mid + v / 2;
@@ -713,11 +734,84 @@ void SettingsManager::cur_filter_bw_reverse(int32_t v) {
                 break;
             }
         case FilterMode::CW:
-            // bw == filter_high in CW (the +/- offset cancels).
-            p_mode_filter_high.set(v);
-            break;
+            {
+                // Keep the centre, re-symmetrise the signed pair about it while
+                // 0 stays between the edges and the DC rule holds; the centre is
+                // bounded by the width, then cw_filter_normalize is a no-op.
+                v = clip(v, 100, kFilterEdgeMax - kFilterEdgeMin);
+                int32_t       min_center;
+                int32_t       max_center;
+                cw_filter_center_bounds(v, min_center, max_center);
+                const int32_t center =
+                    clip((p_mode_filter_low.get() + p_mode_filter_high.get()) / 2, min_center, max_center);
+                const int32_t low = center - v / 2;
+                p_mode_filter_low.set(low);
+                p_mode_filter_high.set(low + v);
+                cw_filter_normalize();
+                break;
+            }
     }
 }
+
+void SettingsManager::cw_filter_center_bounds(int32_t bw, int32_t &min_center, int32_t &max_center) const {
+    const int32_t key_tone = p_key_tone.get();
+    int32_t       low_min  = kFilterEdgeMin;
+    int32_t       high_max = kFilterEdgeMax;
+    if (cp_cur_mode.get() == x6100_mode_cw) {
+        low_min = std::max(low_min, kCwDcGuardHz - key_tone + 1);
+    } else if (cp_cur_mode.get() == x6100_mode_cwr) {
+        high_max = std::min(high_max, key_tone - kCwDcGuardHz - 1);
+    }
+    min_center = std::max(low_min, 50 - bw) + bw / 2;
+    max_center = std::min(-50, high_max - bw) + bw / 2;
+}
+
+void SettingsManager::cw_filter_normalize() {
+    if (filter_mode(cp_cur_mode.get()) != FilterMode::CW) {
+        return;
+    }
+    const int32_t low  = p_mode_filter_low.get();
+    const int32_t high = p_mode_filter_high.get();
+    if (low >= 0 || high <= 0) {
+        return;
+    }
+    const int32_t key_tone = p_key_tone.get();
+    int32_t       delta    = 0;
+
+    if (cp_cur_mode.get() == x6100_mode_cw) {
+        // Shifted up by key_tone: the lowest audio edge must clear DC.
+        const int32_t min_low = kCwDcGuardHz - key_tone + 1;
+        if (low < min_low) {
+            delta = min_low - low;
+        }
+        if (high + delta > kFilterEdgeMax) {
+            delta = kFilterEdgeMax - high;
+        }
+    } else {
+        // CWR: shifted down by key_tone, the highest audio edge must clear DC.
+        const int32_t max_high = key_tone - kCwDcGuardHz - 1;
+        if (high > max_high) {
+            delta = max_high - high;
+        }
+        if (low + delta < kFilterEdgeMin) {
+            delta = kFilterEdgeMin - low;
+        }
+    }
+
+    if (delta != 0) {
+        p_mode_filter_low.set(low + delta);
+        p_mode_filter_high.set(high + delta);
+    }
+}
+
+void SettingsManager::cw_filter_obs_cb(Subject * /*subj*/, void *user_data) {
+    static_cast<SettingsManager *>(user_data)->cw_filter_normalize();
+}
+
+void SettingsManager::key_tone_obs_cb(Subject * /*subj*/, void *user_data) {
+    static_cast<SettingsManager *>(user_data)->cw_filter_normalize();
+}
+
 
 int32_t SettingsManager::cur_sql_compute() {
     switch (filter_mode(cp_cur_mode.get())) {
@@ -803,6 +897,9 @@ int32_t SettingsManager::mode_group_filter_low_default(ModeGroup group) {
         case MODE_GROUP_SSB:
         case MODE_GROUP_DIGI:
             return 50;
+        case MODE_GROUP_CW:
+            // Signed lower edge, 500 Hz-wide pair symmetric about 0.
+            return -250;
 
         default:
             return 0;
@@ -815,7 +912,8 @@ int32_t SettingsManager::mode_group_filter_high_default(ModeGroup group) {
         case MODE_GROUP_DIGI:
             return 2950;
         case MODE_GROUP_CW:
-            return 500;
+            // Signed upper edge, 500 Hz-wide pair symmetric about 0.
+            return 250;
         case MODE_GROUP_FM:
             return 3500;
         case MODE_GROUP_WFM:
@@ -1012,6 +1110,7 @@ std::string SettingsManager::make_default_encoder_bind() {
     s[CTRL_SPECTRUM_FACTOR] = static_cast<char>(ENCODER_BIND_MFK);
     s[CTRL_DNF]             = static_cast<char>(ENCODER_BIND_MFK);
     s[CTRL_AGC_KNEE]        = static_cast<char>(ENCODER_BIND_MFK);
+    s[CTRL_CW_FILTER_SHIFT] = static_cast<char>(ENCODER_BIND_MFK);
 
     return s;
 }

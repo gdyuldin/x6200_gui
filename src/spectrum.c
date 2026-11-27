@@ -604,7 +604,6 @@ static void update_filters(Subject *subj, void *user_data) {
     {
     case x6100_mode_lsb:
     case x6100_mode_lsb_dig:
-    case x6100_mode_cwr:
         filter_to = -low;
         filter_from = -high;
         break;

@@ -594,6 +594,9 @@ class SettingsManager {
     ComputedParameter<int32_t> cp_cur_filter_low;
     ComputedParameter<int32_t> cp_cur_filter_high;
     ComputedParameter<int32_t> cp_cur_filter_bw;
+    // Centre of the current filter pair: (low + high) / 2. Reverse shifts both
+    // edges around the new centre while preserving the width (CW only).
+    ComputedParameter<int32_t> cp_cur_filter_shift;
 
     // Computed effective squelch: p_sql_fm for NFM/WFM, p_squelch otherwise.
     // The reverse fn writes back into the matching stored param. Constructed
@@ -785,6 +788,15 @@ class SettingsManager {
     };
     FilterMode filter_mode(int32_t mode) const;
 
+    // CW/CWR filter pair bounds. The edges are signed baseband offsets from the
+    // carrier (0): 0 must stay strictly between low and high.
+    static constexpr int32_t kFilterEdgeMin = -5000;
+    static constexpr int32_t kFilterEdgeMax = 5000;
+
+    // Minimum audio-domain distance from DC after the key-tone shift: CW needs
+    // key_tone + low > kCwDcGuardHz, CWR needs key_tone - high > kCwDcGuardHz.
+    static constexpr int32_t kCwDcGuardHz = 150;
+
     // Validate filters (cross-validate against the sibling filter edge; read
     // member params via `this`).
     int32_t filter_low_validate(int32_t v);
@@ -798,11 +810,29 @@ class SettingsManager {
     int32_t cur_filter_high_compute();
     int32_t cur_filter_bw_compute();
 
+    // compute/reverse fns for cp_cur_filter_shift.
+    int32_t cur_filter_shift_compute();
+    void    cur_filter_shift_reverse(int32_t v);
+
     // reverse fns for cp_cur_filter_{low,high,bw}: map back into
     // p_mode_filter_low/high per the current mode category.
     void cur_filter_low_reverse(int32_t v);
     void cur_filter_high_reverse(int32_t v);
     void cur_filter_bw_reverse(int32_t v);
+
+    // Shifts the CW/CWR filter pair as one block (width preserved) so the
+    // key-tone audio constraint holds. No-op outside CW/CWR.
+    void cw_filter_normalize();
+
+    // Allowed centre range (min_center/max_center) for a CW/CWR pair of the
+    // given width so both edges stay within bounds, 0 stays between them and
+    // the key-tone DC rule holds. Used to keep width preserved on shift/bw.
+    void cw_filter_center_bounds(int32_t bw, int32_t &min_center, int32_t &max_center) const;
+
+    // Trampolines for the cp_cur_mode and p_key_tone observers that re-normalise
+    // the CW filter pair on a CW<->CWR switch or a key-tone change.
+    static void cw_filter_obs_cb(Subject *subj, void *user_data);
+    static void key_tone_obs_cb(Subject *subj, void *user_data);
 
     // compute/reverse fns for cp_cur_sql: select the FM or the voice squelch by
     // the current mode category.
@@ -831,6 +861,11 @@ class SettingsManager {
     // destruction.
     Subscription vfoa_freq_obs_;
     Subscription vfob_freq_obs_;
+
+    // Hold the cp_cur_mode and p_key_tone observers that re-normalise the CW
+    // filter pair. RAII: unsubscribe on destruction.
+    Subscription cw_filter_obs_;
+    Subscription key_tone_obs_;
 
     // Background flush thread control.
     bool                    flush_thread_running_ = false;

@@ -412,6 +412,7 @@ typedef struct {
     ComputedParamInt *(*low)(void); /* cp_cur_filter_low */
     ComputedParamInt *(*high)(void); /* cp_cur_filter_high */
     ComputedParamInt *(*bw)(void); /* cp_cur_filter_bw */
+    ComputedParamInt *(*shift)(void); /* cp_cur_filter_shift */
 } cfg_filter_refs_t;
 
 typedef struct {

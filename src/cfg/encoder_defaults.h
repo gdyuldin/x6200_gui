@@ -18,7 +18,7 @@ constexpr std::array<cfg_ctrl_t, 11> kEncoderVolDefaults = {{
     CTRL_FILTER_BW,
 }};
 
-constexpr std::array<cfg_ctrl_t, 40> kEncoderMfkDefaults = {{
+constexpr std::array<cfg_ctrl_t, 41> kEncoderMfkDefaults = {{
     CTRL_SPECTRUM_FACTOR,
     CTRL_KEY_SPEED,
     CTRL_KEY_MODE,
@@ -59,5 +59,6 @@ constexpr std::array<cfg_ctrl_t, 40> kEncoderMfkDefaults = {{
     CTRL_AGC,
     CTRL_ATT,
     CTRL_PRE,
+    CTRL_CW_FILTER_SHIFT,
 }};
 

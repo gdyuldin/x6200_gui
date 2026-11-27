@@ -206,6 +206,7 @@ static std::map<int, std::unique_ptr<Control>> make_controls() {
     add(CTRL_FILTER_LOW, new ControlSubjInt("Filter low", cfg.filter.low()));
     add(CTRL_FILTER_HIGH, new ControlSubjInt("Filter high", cfg.filter.high()));
     add(CTRL_FILTER_BW, new ControlSubjInt("Filter bw", cfg.filter.bw()));
+    add(CTRL_CW_FILTER_SHIFT, new ControlSubjInt("Filter shift", cfg.filter.shift()));
     add(CTRL_PWR, new ControlSubjFloat("Power", cfg.pwr(), "%0.1f"));
     add(CTRL_MIC, new ControlSubjChoices("MIC", cfg.mic(), {"Built-In", "Handle", "Auto"}));
     add(CTRL_HMIC, new ControlSubjInt("H-MIC gain", cfg.hmic()));

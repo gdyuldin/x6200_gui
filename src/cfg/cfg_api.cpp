@@ -248,6 +248,7 @@ static ComputedParamInt *cfg_bg_freq(void) { return param_ref<ComputedParamInt>(
 static ComputedParamInt *cfg_cur_filter_low(void) { return param_ref<ComputedParamInt>(cfg_instance().cp_cur_filter_low); }
 static ComputedParamInt *cfg_cur_filter_high(void) { return param_ref<ComputedParamInt>(cfg_instance().cp_cur_filter_high); }
 static ComputedParamInt *cfg_cur_filter_bw(void) { return param_ref<ComputedParamInt>(cfg_instance().cp_cur_filter_bw); }
+static ComputedParamInt *cfg_cur_filter_shift(void) { return param_ref<ComputedParamInt>(cfg_instance().cp_cur_filter_shift); }
 static ComputedParamInt *cfg_cur_sql(void) { return param_ref<ComputedParamInt>(cfg_instance().cp_cur_sql); }
 
 extern "C" const cfg_refs_t cfg = {
@@ -405,6 +406,7 @@ extern "C" const cfg_refs_t cfg = {
         .low = &cfg_cur_filter_low,
         .high = &cfg_cur_filter_high,
         .bw = &cfg_cur_filter_bw,
+        .shift = &cfg_cur_filter_shift,
     },
     .cur = {
         .fg_freq = &cfg_fg_freq,

@@ -338,7 +338,7 @@ static void waterfall_render_rotated(uint32_t *buf, int stride) {
     lv_opa_t line_opa = (lv_opa_t)style_val.num;
 
     bool line_visible = param_i_get(cfg.ui.waterfall_center_line());
-    lv_coord_t line_width = LV_MAX(zoom / 2 + 2, style_width);
+    lv_coord_t line_width = LV_MAX(zoom / 8 + 2, style_width);
 
     if (line_visible && line_opa > LV_OPA_MIN) {
         int32_t center_f = if_shift * zoom * WIDTH / width_hz + (WIDTH + line_width) / 2;

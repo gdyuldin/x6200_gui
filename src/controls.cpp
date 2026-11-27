@@ -36,6 +36,7 @@ static std::map<cfg_ctrl_t, std::string> control_name_voice{
     {CTRL_FILTER_LOW, "Low filter limit"},
     {CTRL_FILTER_HIGH, "High filter limit"},
     {CTRL_FILTER_BW, "Bandwidth filter limit"},
+    {CTRL_CW_FILTER_SHIFT, "CW filter shift"},
     {CTRL_PWR, "Transmit power"},
     {CTRL_MIC, "Mic selector"},
     {CTRL_HMIC, "Hand microphone gain"},
@@ -303,6 +304,15 @@ void controls_encoder_update(cfg_ctrl_t ctrl, int32_t diff, std::string &msg) {
 
             if (diff) {
                 voice_say_int("Filter bandwidth", i);
+            }
+            break;
+
+        case CTRL_CW_FILTER_SHIFT:
+            i = update_param(*cfg.filter.shift(), diff, 10);
+            snprintf(msg.data(), msg.capacity(), "Filter shift: %i Hz", i);
+
+            if (diff) {
+                voice_say_int("CW filter shift", i);
             }
             break;
 
