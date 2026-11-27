@@ -946,6 +946,41 @@ TEST_CASE("cur_filter_* per category from DB-seeded filter pair", "[manager]") {
     }
 }
 
+TEST_CASE("cp_cur_sql selects the FM or voice squelch by mode", "[manager]") {
+    TestDbGuard db;
+
+    REQUIRE(store_save<int32_t>(StorageType::BAND, 5, "vfo", 0) == SUCCESS);
+    REQUIRE(store_save<int32_t>(StorageType::BAND, 5, "vfoa_mode", x6100_mode_usb) == SUCCESS);
+    store_save<int32_t>(StorageType::GLOBAL, 0, "band_id", 5);
+
+    SettingsManager mgr;
+    mgr.init_load();
+
+    mgr.p_squelch.set(20);
+    mgr.p_sql_fm.set(70);
+    REQUIRE(mgr.cp_cur_sql.get() == 20); // SSB -> voice squelch
+
+    // NFM/WFM use the FM squelch.
+    mgr.cp_cur_mode.set(x6100_mode_nfm);
+    REQUIRE(mgr.cp_cur_sql.get() == 70);
+
+    // The reverse set writes the FM param while in an FM mode.
+    mgr.cp_cur_sql.set(80);
+    REQUIRE(mgr.cp_cur_sql.get() == 80);
+    REQUIRE(mgr.p_sql_fm.get() == 80);
+    REQUIRE(mgr.p_squelch.get() == 20); // voice untouched
+
+    // Back to a voice mode: the effective squelch is the voice one again.
+    mgr.cp_cur_mode.set(x6100_mode_usb);
+    REQUIRE(mgr.cp_cur_sql.get() == 20);
+
+    // The reverse set now writes the voice param.
+    mgr.cp_cur_sql.set(30);
+    REQUIRE(mgr.cp_cur_sql.get() == 30);
+    REQUIRE(mgr.p_squelch.get() == 30);
+    REQUIRE(mgr.p_sql_fm.get() == 80); // FM untouched
+}
+
 TEST_CASE("cp_cur_filter_low/high.set reverse into MODE filter params", "[manager]") {
     TestDbGuard db;
 

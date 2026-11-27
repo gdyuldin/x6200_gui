@@ -920,7 +920,9 @@ static void update_filters(Subject *subj, void *user_data) {
             break;
 
         case x6100_mode_am:
+        case x6100_mode_sam:
         case x6100_mode_nfm:
+        case x6100_mode_wfm:
             filter_from = -high + if_shift;
             filter_to = high + if_shift;
             break;

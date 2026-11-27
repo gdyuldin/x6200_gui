@@ -46,10 +46,6 @@
 #define BIAS_DRIVE_DEFAULT 3310
 #define BIAS_FINAL_DEFAULT 3670
 
-#define FILTER_2_OFFSET 60
-#define FILTER_2_OFFSET_IN 20
-#define FILTER_2_OFFSET_OUT (FILTER_2_OFFSET - FILTER_2_OFFSET_IN)
-
 /* Battery voltage in 0.1 V units; LOW + HYSTERESIS = HIGH. */
 #define LOW_BATTERY_VBAT_LOW     60
 #define LOW_BATTERY_HYSTERESIS   2
@@ -100,6 +96,7 @@ static void on_change_uint16(Subject *subj, void *user_data);
 static void on_change_uint8(Subject *subj, void *user_data);
 static void on_change_int8(Subject *subj, void *user_data);
 static void on_volume_change(Subject *subj, void *user_data);
+static void on_change_squelch(Subject *subj, void *user_data);
 
 static void recover_processing_audio_inputs();
 static bool radio_tick();
@@ -406,7 +403,7 @@ void radio_start() {
     subject_subscribe_and_notify((Subject*)cfg.cur.mode(), on_high_filter_change, NULL);
 
     subject_subscribe_and_notify((Subject*)cfg.volume(), on_volume_change, NULL);
-    subject_subscribe_and_notify((Subject*)cfg.squelch(), on_change_uint8, x6100_control_sql_set);
+    subject_subscribe_and_notify((Subject*)cfg.cur.sql(), on_change_squelch, NULL);
     subject_subscribe_and_notify((Subject*)cfg.pwr(), on_change_float, x6100_control_txpwr_set);
     subject_subscribe_and_notify((Subject*)cfg.dsp.output_gain(), on_change_float, x6100_control_adc_dac_gain_set);
     subject_subscribe_and_notify((Subject*)cfg.band.dac_offset(), on_change_float, x6100_control_dac_gain_set);
@@ -748,6 +745,20 @@ static void on_change_uint8(Subject *subj, void *user_data) {
 }
 
 
+static void on_change_squelch(Subject *subj, void *user_data) {
+    (void)user_data;
+    uint8_t val = subject_i_get((SubjectInt*)subj);
+    switch (cparam_i_get(cfg.cur.mode())) {
+        case x6100_mode_nfm:
+        case x6100_mode_wfm:
+            WITH_RADIO_LOCK(x6200_control_sql_fm_set(val));
+            break;
+        default:
+            WITH_RADIO_LOCK(x6200_control_sql_set(val));
+            break;
+    }
+}
+
 static void on_change_uint16(Subject *subj, void *user_data) {
     int32_t new_val = subject_i_get((SubjectInt*)subj);
     void (*fn)(uint16_t) = (void (*)(uint16_t))user_data;
@@ -833,7 +844,9 @@ static void update_agc_time(Subject *subj, void *user_data) {
                     break;
 
                 case x6100_mode_am:
+                case x6100_mode_sam:
                 case x6100_mode_nfm:
+                case x6100_mode_wfm:
                     agc_time = 1000;
                     break;
             }
@@ -867,39 +880,32 @@ static void on_atu_network_change(Subject *subj, void *user_data) {
 
 static void on_low_filter_change(Subject *subj, void *user_data) {
     x6100_mode_t mode = cparam_i_get(cfg.cur.mode());
-    if ((mode == x6100_mode_am) || (mode == x6100_mode_nfm)) {
-        // No update low on AM/FM, low should be -high
+    if ((mode == x6100_mode_am) || (mode == x6100_mode_sam) || (mode == x6100_mode_nfm) ||
+        (mode == x6100_mode_wfm)) {
+        // No update low on AM/SAM/NFM/WFM, low should be -high
         return;
     }
     int32_t low = cparam_i_get(cfg.filter.low());
-    int32_t low2 = LV_MAX(0, low - FILTER_2_OFFSET_OUT);
     radio_lock();
-    LV_LOG_USER("Radio set filters: low=%i, low2=%i", low, low2);
-    x6100_control_cmd(x6100_filter1_low, low);
-    x6100_control_cmd(x6100_filter2_low, low2);
+    x6200_control_rx_filter_set_low(low);
     radio_unlock();
 }
 
 static void on_high_filter_change(Subject *subj, void *user_data) {
     int32_t high = cparam_i_get(cfg.filter.high());
-    int32_t high2 = high + FILTER_2_OFFSET_OUT;
     switch (cparam_i_get(cfg.cur.mode())) {
         case x6100_mode_am:
+        case x6100_mode_sam:
         case x6100_mode_nfm:
-            // For AM BASE uses absolute low and high values to choose LPF filters for I and Q
+        case x6100_mode_wfm:
+            // For AM/SAM/NFM/WFM BASE uses absolute low and high values to choose LPF filters for I and Q
             radio_lock();
-            LV_LOG_USER("Radio set filters: low=%i, low2=%i", -high, -high2);
-            x6100_control_cmd(x6100_filter1_low, -high);
-            x6100_control_cmd(x6100_filter2_low, -high2);
+            x6200_control_rx_filter_set(-high, high);
             radio_unlock();
-            break;
-        default:
-            break;
+            return;
     }
     radio_lock();
-    LV_LOG_USER("Radio set filters: high=%i, high2=%i", high, high2);
-    x6100_control_cmd(x6100_filter1_high, high);
-    x6100_control_cmd(x6100_filter2_high, high2);
+    x6200_control_rx_filter_set_high(high);
     radio_unlock();
 }
 
@@ -929,6 +935,11 @@ static void radio_apply_bandwidth(void) {
     while (zoom > 1 && fft_dec < 3) {
         fft_dec++;
         zoom >>= 1;
+    }
+
+    // WFM cannot be demodulated below a 192 kHz span: fft_dec is 0 or 1 only.
+    if ((cparam_i_get(cfg.cur.mode()) == x6100_mode_wfm) && (fft_dec > 1)) {
+        fft_dec = 1;
     }
 
     radio_lock();

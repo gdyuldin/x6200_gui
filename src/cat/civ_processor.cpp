@@ -221,9 +221,11 @@ uint8_t x_mode_2_ci_mode(x6100_mode_t mode) {
             return M_CWR;
             break;
         case x6100_mode_am:
+        case x6100_mode_sam:
             return M_AM;
             break;
         case x6100_mode_nfm:
+        case x6100_mode_wfm:
             return M_NFM;
             break;
         default:
@@ -253,6 +255,7 @@ uint8_t get_if_bandwidth() {
             }
             break;
         case x6100_mode_am:
+        case x6100_mode_sam:
         case x6100_mode_nfm:
             val = (bw - 100) / 200;
             break;
@@ -276,6 +279,7 @@ static uint32_t if_bandwidth_from_ci(uint8_t data) {
             }
             return (uint32_t)data * 100u - 400u;         // 600 ~ 3600 Hz
         case x6100_mode_am:
+        case x6100_mode_sam:
         case x6100_mode_nfm:
             return (uint32_t)data * 200u + 200u;         // 200 Hz ~ 10.0 kHz
         default:
@@ -650,7 +654,7 @@ std::string_view handle_ctl_lvl_x14(const CivPacketView &request, CivTxPacker &r
                 to_bcd_be(bcd, cfg.rfgain()->get() * 255 / 100, 3);
                 break;
             case 0x03: // Get SQL level
-                to_bcd_be(bcd, cfg.squelch()->get() * 255 / 100, 3);
+                to_bcd_be(bcd, cfg.cur.sql()->get() * 255 / 100, 3);
                 break;
             case 0x07: //  [TWIN PBT] (PBT1) position
             case 0x08: //  [TWIN PBT] (PBT2) position
@@ -678,7 +682,7 @@ std::string_view handle_ctl_lvl_x14(const CivPacketView &request, CivTxPacker &r
                 cfg.rfgain()->set(bcd_val * 100 / 255);
                 break;
             case 0x03: // Set SQL level
-                cfg.squelch()->set(bcd_val * 100 / 255);
+                cfg.cur.sql()->set(bcd_val * 100 / 255);
                 break;
             case 0x09: // cw keytone
                 cfg.cw.key_tone()->set(ci_cw_pitch_2_x(bcd_val));

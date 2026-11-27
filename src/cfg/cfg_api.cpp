@@ -249,6 +249,7 @@ static ComputedParamInt *cfg_cur_filter_low(void) { return param_ref<ComputedPar
 static ComputedParamInt *cfg_cur_filter_high(void) { return param_ref<ComputedParamInt>(cfg_instance().cp_cur_filter_high); }
 static ComputedParamInt *cfg_cur_filter_bw(void) { return param_ref<ComputedParamInt>(cfg_instance().cp_cur_filter_bw); }
 static ComputedParamInt *cfg_mode_lo_offset(void) { return param_ref<ComputedParamInt>(cfg_instance().cp_mode_lo_offset); }
+static ComputedParamInt *cfg_cur_sql(void) { return param_ref<ComputedParamInt>(cfg_instance().cp_cur_sql); }
 
 extern "C" const cfg_refs_t cfg = {
     .volume = &cfg_volume,
@@ -414,6 +415,7 @@ extern "C" const cfg_refs_t cfg = {
         .att = &cfg_cur_att,
         .pre = &cfg_cur_pre,
         .mode_lo_offset = &cfg_mode_lo_offset,
+        .sql = &cfg_cur_sql,
     },
     .transverter = {
         .t0_from = &cfg_transverter_0_from,

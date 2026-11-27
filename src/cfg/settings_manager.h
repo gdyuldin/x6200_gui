@@ -42,6 +42,7 @@ enum ModeGroup {
     MODE_GROUP_CW = x6100_mode_cw,
     MODE_GROUP_AM = x6100_mode_am,
     MODE_GROUP_FM = x6100_mode_nfm,
+    MODE_GROUP_WFM = x6100_mode_wfm,
 };
 
 class SettingsManager {
@@ -76,6 +77,8 @@ class SettingsManager {
     Parameter<float> p_pwr{"pwr", 5.0f, 0.1f, 10.0f,
         StorageType::GLOBAL, pending_writes_, &global_params_, 0, 10};
     Parameter<int32_t> p_squelch{"sql", 0, 0, 100,
+        StorageType::GLOBAL, pending_writes_, &global_params_};
+    Parameter<int32_t> p_sql_fm{"sql_fm", 0, 0, 100,
         StorageType::GLOBAL, pending_writes_, &global_params_};
     Parameter<int32_t> p_rfgain{"rfgain", 63, 0, 100,
         StorageType::GLOBAL, pending_writes_, &global_params_};
@@ -504,9 +507,9 @@ class SettingsManager {
         StorageType::BAND, pending_writes_};
     Parameter<int32_t> p_band_vfob_freq{"vfob_freq", 14'150'000, 100'000, 500'000'000,
         StorageType::BAND, pending_writes_};
-    Parameter<int32_t> p_band_vfoa_mode{"vfoa_mode", x6100_mode_usb, (int32_t)x6100_mode_lsb, (int32_t)x6100_mode_nfm,
+    Parameter<int32_t> p_band_vfoa_mode{"vfoa_mode", x6100_mode_usb, (int32_t)x6100_mode_lsb, (int32_t)x6100_mode_wfm,
         StorageType::BAND, pending_writes_};
-    Parameter<int32_t> p_band_vfob_mode{"vfob_mode", x6100_mode_usb, (int32_t)x6100_mode_lsb, (int32_t)x6100_mode_nfm,
+    Parameter<int32_t> p_band_vfob_mode{"vfob_mode", x6100_mode_usb, (int32_t)x6100_mode_lsb, (int32_t)x6100_mode_wfm,
         StorageType::BAND, pending_writes_};
     Parameter<int32_t> p_band_vfoa_att{"vfoa_att", x6100_att_off, 0, (int32_t)x6100_att_on,
         StorageType::BAND, pending_writes_};
@@ -595,6 +598,12 @@ class SettingsManager {
     ComputedParameter<int32_t> cp_cur_filter_low;
     ComputedParameter<int32_t> cp_cur_filter_high;
     ComputedParameter<int32_t> cp_cur_filter_bw;
+
+    // Computed effective squelch: p_sql_fm for NFM/WFM, p_squelch otherwise.
+    // The reverse fn writes back into the matching stored param. Constructed
+    // with closures in the ctor; sources (p_squelch, p_sql_fm, cp_cur_mode)
+    // bound in init_load().
+    ComputedParameter<int32_t> cp_cur_sql;
 
     // -- Construction / lifetime --
     explicit SettingsManager();
@@ -770,11 +779,12 @@ class SettingsManager {
     // (filling any shorter input with ENCODER_BIND_NONE). Pure function.
     static std::string encoder_bind_validate(const std::string &val);
 
-    // Filter category of a mode (SSB/AM/FM/CW; unknown/default -> SSB).
+    // Filter category of a mode (SSB/AM/FM/WFM/CW; unknown/default -> SSB).
     enum class FilterMode {
         SSB,
         AM,
         FM,
+        WFM,
         CW
     };
     FilterMode filter_mode(int32_t mode) const;
@@ -799,6 +809,11 @@ class SettingsManager {
     void cur_filter_low_reverse(int32_t v);
     void cur_filter_high_reverse(int32_t v);
     void cur_filter_bw_reverse(int32_t v);
+
+    // compute/reverse fns for cp_cur_sql: select the FM or the voice squelch by
+    // the current mode category.
+    int32_t cur_sql_compute();
+    void    cur_sql_reverse(int32_t v);
 
     // -- Member data --
     int band_id_ = 0;

@@ -255,8 +255,8 @@ void controls_encoder_update(cfg_ctrl_t ctrl, int32_t diff, std::string &msg) {
             break;
 
         case CTRL_SQL:
-            i = update_param(*cfg.squelch(), diff);
-            snprintf(msg.data(), msg.capacity(), "Voice SQL: %i", i);
+            i = update_param(*cfg.cur.sql(), diff);
+            snprintf(msg.data(), msg.capacity(), "Squelch: %i", i);
 
             if (diff) {
                 voice_say_int("Squelch level", i);

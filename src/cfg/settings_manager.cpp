@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 
 #include <cstdint>
 
@@ -70,7 +71,11 @@ SettingsManager::SettingsManager()
                         [this](int32_t v) { cur_filter_low_reverse(v); }),
       cp_cur_filter_high([this]() { return cur_filter_high_compute(); },
                          [this](int32_t v) { cur_filter_high_reverse(v); }),
-      cp_cur_filter_bw([this]() { return cur_filter_bw_compute(); }, [this](int32_t v) { cur_filter_bw_reverse(v); })
+      cp_cur_filter_bw([this]() { return cur_filter_bw_compute(); }, [this](int32_t v) { cur_filter_bw_reverse(v); }),
+
+      // Computed effective squelch: p_sql_fm for NFM/WFM, p_squelch otherwise.
+      // Sources (p_squelch, p_sql_fm, cp_cur_mode) are bound in init_load().
+      cp_cur_sql([this]() { return cur_sql_compute(); }, [this](int32_t v) { cur_sql_reverse(v); })
 
 {
     // All Parameter members self-register via NSDMI in the header — no
@@ -103,6 +108,7 @@ void SettingsManager::reset_state() {
     cp_cur_filter_low.clear_sources();
     cp_cur_filter_high.clear_sources();
     cp_cur_filter_bw.clear_sources();
+    cp_cur_sql.clear_sources();
 
     // Restore every registered parameter to its construction-time default and
     // zero its context so no stale band/mode context survives.
@@ -254,6 +260,13 @@ void SettingsManager::init_load(void (*on_db_error)(const char *msg)) {
         cp_cur_filter_low.recompute();
         cp_cur_filter_high.recompute();
         cp_cur_filter_bw.recompute();
+
+        // Bind the effective squelch to both stored squelch params and the
+        // current mode, then recompute from the freshly loaded values.
+        cp_cur_sql.bind(p_squelch);
+        cp_cur_sql.bind(p_sql_fm);
+        cp_cur_sql.bind(cp_cur_mode);
+        cp_cur_sql.recompute();
     }
 
     // Subscribe the VFO frequency observers that trigger an implicit band
@@ -530,9 +543,12 @@ SettingsManager::FilterMode SettingsManager::filter_mode(int32_t mode) const {
         case x6100_mode_usb_dig:
             return FilterMode::SSB;
         case x6100_mode_am:
+        case x6100_mode_sam:
             return FilterMode::AM;
         case x6100_mode_nfm:
             return FilterMode::FM;
+        case x6100_mode_wfm:
+            return FilterMode::WFM;
         case x6100_mode_cw:
         case x6100_mode_cwr:
             return FilterMode::CW;
@@ -542,11 +558,11 @@ SettingsManager::FilterMode SettingsManager::filter_mode(int32_t mode) const {
 }
 
 int32_t SettingsManager::filter_low_validate(int32_t v) {
-    switch (cp_cur_mode.get()) {
-        case x6100_mode_cw:
-        case x6100_mode_cwr:
-        case x6100_mode_am:
-        case x6100_mode_nfm:
+    switch (p_mode_filter_low.context_id()) {
+        case MODE_GROUP_CW:
+        case MODE_GROUP_AM:
+        case MODE_GROUP_FM:
+        case MODE_GROUP_WFM:
             return 0;
     }
     int high = p_mode_filter_high.get();
@@ -558,14 +574,46 @@ int32_t SettingsManager::filter_low_validate(int32_t v) {
 }
 
 int32_t SettingsManager::filter_high_validate(int32_t v) {
-    int low = clip(p_mode_filter_low.get(), 0, 5999);
-    return clip(v, low + 1, 6000);
+    switch (p_mode_filter_high.context_id()) {
+        case MODE_GROUP_WFM:
+            return 45000;
+        case MODE_GROUP_FM: {
+            static const int32_t allowed[] = {3500, 5000, 7500};
+            for (const int32_t a : allowed) {
+                if (v == a) {
+                    return a;
+                }
+            }
+            const int32_t cur = p_mode_filter_high.get();
+            int           ci  = 0;
+            for (int i = 1; i < 3; i++) {
+                if (std::abs(cur - allowed[i]) < std::abs(cur - allowed[ci])) {
+                    ci = i;
+                }
+            }
+            if (v > cur) {
+                return allowed[std::min(ci + 1, 2)];
+            }
+            if (v < cur) {
+                return allowed[std::max(ci - 1, 0)];
+            }
+            return allowed[ci];
+        }
+        default: {
+            int low = clip(p_mode_filter_low.get(), 0, 5999);
+            return clip(v, low + 1, 6000);
+        }
+    }
 }
 
 int32_t SettingsManager::zoom_validate(int32_t v) {
     uint32_t v_u = std::max(static_cast<uint32_t>(v), 1u);
     int p = 31 - __builtin_clz(v_u);
     p = std::min(p, 3);
+    // WFM spans less than 192 kHz cannot be demodulated: fft_dec is 0 or 1 only.
+    if (p_mode_zoom.context_id() == MODE_GROUP_WFM) {
+        p = std::min(p, 1);
+    }
     return 1 << p;
 }
 
@@ -576,6 +624,7 @@ int32_t SettingsManager::cur_filter_low_compute() {
     switch (filter_mode(cp_cur_mode.get())) {
         case FilterMode::AM:
         case FilterMode::FM:
+        case FilterMode::WFM:
             return 0;
         case FilterMode::CW:
             // Low can't be negative
@@ -593,6 +642,7 @@ int32_t SettingsManager::cur_filter_high_compute() {
         case FilterMode::SSB:
         case FilterMode::AM:
         case FilterMode::FM:
+        case FilterMode::WFM:
         default:
             return p_mode_filter_high.get();
         case FilterMode::CW:
@@ -613,7 +663,8 @@ void SettingsManager::cur_filter_low_reverse(int32_t v) {
             break;
         case FilterMode::AM:
         case FilterMode::FM:
-            // no-op: low is always 0 for AM/FM.
+        case FilterMode::WFM:
+            // no-op: low is always 0 for AM/FM/WFM.
             break;
         case FilterMode::CW:
             // filter_high is centred on key_tone: low = key_tone - high/2.
@@ -627,6 +678,7 @@ void SettingsManager::cur_filter_high_reverse(int32_t v) {
         case FilterMode::SSB:
         case FilterMode::AM:
         case FilterMode::FM:
+        case FilterMode::WFM:
             p_mode_filter_high.set(v);
             break;
         case FilterMode::CW:
@@ -647,7 +699,8 @@ void SettingsManager::cur_filter_bw_reverse(int32_t v) {
     switch (filter_mode(cp_cur_mode.get())) {
         case FilterMode::AM:
         case FilterMode::FM:
-            // bw == filter_high in AM/FM (low is 0).
+        case FilterMode::WFM:
+            // bw == filter_high in AM/FM/WFM (low is 0).
             p_mode_filter_high.set(v);
             break;
         case FilterMode::SSB:
@@ -666,6 +719,28 @@ void SettingsManager::cur_filter_bw_reverse(int32_t v) {
         case FilterMode::CW:
             // bw == filter_high in CW (the +/- offset cancels).
             p_mode_filter_high.set(v);
+            break;
+    }
+}
+
+int32_t SettingsManager::cur_sql_compute() {
+    switch (filter_mode(cp_cur_mode.get())) {
+        case FilterMode::FM:
+        case FilterMode::WFM:
+            return p_sql_fm.get();
+        default:
+            return p_squelch.get();
+    }
+}
+
+void SettingsManager::cur_sql_reverse(int32_t v) {
+    switch (filter_mode(cp_cur_mode.get())) {
+        case FilterMode::FM:
+        case FilterMode::WFM:
+            p_sql_fm.set(v);
+            break;
+        default:
+            p_squelch.set(v);
             break;
     }
 }
@@ -719,6 +794,9 @@ ModeGroup SettingsManager::mode_group(x6100_mode_t mode) {
         case x6100_mode_cwr:
             return MODE_GROUP_CW;
 
+        case x6100_mode_sam:
+            return MODE_GROUP_AM;
+
         default:
             return static_cast<ModeGroup>(mode);
     }
@@ -742,6 +820,10 @@ int32_t SettingsManager::mode_group_filter_high_default(ModeGroup group) {
             return 2950;
         case MODE_GROUP_CW:
             return 500;
+        case MODE_GROUP_FM:
+            return 3500;
+        case MODE_GROUP_WFM:
+            return 45000;
         default:
             return 4000;
     }

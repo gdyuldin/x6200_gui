@@ -187,7 +187,7 @@ static std::map<int, std::unique_ptr<Control>> make_controls() {
     };
 
     add(CTRL_VOL, new ControlSubjInt("Volume", cfg.volume()));
-    add(CTRL_SQL, new ControlSubjInt("Voice SQL", cfg.squelch()));
+    add(CTRL_SQL, new ControlSubjInt("SQL", cfg.cur.sql()));
     add(CTRL_RFG, new ControlSubjInt("RF gain", cfg.rfgain()));
     add(CTRL_FILTER_LOW, new ControlSubjInt("Filter low", cfg.filter.low()));
     add(CTRL_FILTER_HIGH, new ControlSubjInt("Filter high", cfg.filter.high()));

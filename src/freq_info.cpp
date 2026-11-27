@@ -174,7 +174,9 @@ const char *mode_to_str(x6100_mode_t mode) {
         case x6100_mode_cw:      return "CW";
         case x6100_mode_cwr:     return "CW-R";
         case x6100_mode_am:      return "AM";
+        case x6100_mode_sam:     return "SAM";
         case x6100_mode_nfm:     return "NFM";
+        case x6100_mode_wfm:     return "WFM";
     }
     return "?";
 }

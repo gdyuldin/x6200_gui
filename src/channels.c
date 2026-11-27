@@ -51,8 +51,14 @@ static const char *mode_to_string(x6100_mode_t mode) {
         case x6100_mode_am:
             return "AM";
 
+        case x6100_mode_sam:
+            return "SAM";
+
         case x6100_mode_nfm:
             return "NFM";
+
+        case x6100_mode_wfm:
+            return "WFM";
 
         default:
             return "USB";
@@ -108,8 +114,18 @@ static bool string_to_mode(
         return true;
     }
 
+    if (strcmp(value, "SAM") == 0) {
+        *mode = x6100_mode_sam;
+        return true;
+    }
+
     if (strcmp(value, "NFM") == 0) {
         *mode = x6100_mode_nfm;
+        return true;
+    }
+
+    if (strcmp(value, "WFM") == 0) {
+        *mode = x6100_mode_wfm;
         return true;
     }
 

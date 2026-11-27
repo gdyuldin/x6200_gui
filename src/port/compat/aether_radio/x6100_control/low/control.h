@@ -2,9 +2,9 @@
  * X6200 port layer: x6100_control low-level API -> x6200_control.
  *
  * Enums are re-declared with the X6100 names so shared code compiles
- * unchanged.  Where the numeric values differ (notably modes: X6200 has
- * sam/wfm where X6100 has nfm 7), translation is done at the call sites
- * below, never by reusing X6100 values directly.
+ * unchanged.  Modes follow the X6200 numbering (sam=7, nfm=8, wfm=9) so the
+ * values held by settings and sent to the BASE are the X6200 ones;
+ * translation to the X6200 enum is done at the call sites below.
  */
 
 #pragma once
@@ -32,7 +32,8 @@ typedef enum {
     x6100_att_on = 1
 } x6100_att_t;
 
-/* X6100 mode set.  Values intentionally mirror X6100, not X6200. */
+/* Mode set for shared code, using the X6200 numbering directly (sam=7,
+ * nfm=8, wfm=9). */
 typedef enum {
     x6100_mode_lsb = 0,
     x6100_mode_lsb_dig = 1,
@@ -41,7 +42,9 @@ typedef enum {
     x6100_mode_cw = 4,
     x6100_mode_cwr = 5,
     x6100_mode_am = 6,
-    x6100_mode_nfm = 7
+    x6100_mode_sam = 7,
+    x6100_mode_nfm = 8,
+    x6100_mode_wfm = 9
 } x6100_mode_t;
 
 typedef enum {
@@ -123,7 +126,9 @@ static inline x6200_mode_t x6100_to_x6200_mode(x6100_mode_t m) {
         case x6100_mode_cw:      return x6200_mode_cw;
         case x6100_mode_cwr:     return x6200_mode_cwr;
         case x6100_mode_am:      return x6200_mode_am;
+        case x6100_mode_sam:     return x6200_mode_sam;
         case x6100_mode_nfm:     return x6200_mode_nfm;
+        case x6100_mode_wfm:     return x6200_mode_wfm;
     }
     return x6200_mode_usb;
 }
@@ -145,10 +150,6 @@ static inline bool x6100_control_cmd(x6100_cmd_enum_t cmd, uint32_t arg) {
     switch (cmd) {
         case x6100_atu_network:
             return x6200_control_cmd(x6200_atu_network, arg);
-        case x6100_filter1_low:
-            return x6200_control_cmd(x6200_filter_ssb, arg);
-        case x6100_filter1_high:
-            return x6200_control_cmd(x6200_filter_ssb_2, arg);
         default:
             return false;   /* not present/needed on X6200 */
     }

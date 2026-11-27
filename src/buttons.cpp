@@ -173,7 +173,7 @@ static button_data_t btn_vol = {
     .subj            = (Subject*)cfg.volume(),
 };
 
-static button_data_t btn_sql = make_encoder_btn(sql_label_getter, CTRL_SQL, (Subject*)cfg.squelch());
+static button_data_t btn_sql = make_encoder_btn(sql_label_getter, CTRL_SQL, (Subject*)cfg.cur.sql());
 static button_data_t btn_rfg = make_encoder_btn(rfg_label_getter, CTRL_RFG, (Subject*)cfg.rfgain());
 static button_data_t btn_tx_pwr = make_encoder_btn(tx_power_label_getter, CTRL_PWR, (Subject*)cfg.pwr());
 static button_data_t btn_flt_low  = make_encoder_btn(filter_low_label_getter, CTRL_FILTER_LOW, (Subject*)cfg.filter.low());
@@ -897,7 +897,7 @@ static const char * vol_label_getter() {
 
 static const char * sql_label_getter() {
     static char buf[16];
-    sprintf(buf, "Squelch:\n%i", cfg.squelch()->get());
+    sprintf(buf, "Squelch:\n%i", cfg.cur.sql()->get());
     return buf;
 }
 

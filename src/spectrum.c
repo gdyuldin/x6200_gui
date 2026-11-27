@@ -612,7 +612,9 @@ static void update_filters(Subject *subj, void *user_data) {
         filter_from = -high;
         break;
     case x6100_mode_am:
+    case x6100_mode_sam:
     case x6100_mode_nfm:
+    case x6100_mode_wfm:
         filter_from = -high;
         filter_to = high;
         break;
@@ -639,7 +641,8 @@ static void update_dnf(Subject *subj, void *user_data) {
         return;
     }
     x6100_mode_t mode = subject_i_get((SubjectInt*)cfg.cur.mode());
-    if ((mode == x6100_mode_am) || (mode == x6100_mode_nfm)) {
+    if ((mode == x6100_mode_am) || (mode == x6100_mode_sam) || (mode == x6100_mode_nfm) ||
+        (mode == x6100_mode_wfm)) {
         dnf_show = false;
         return;
     }
