@@ -44,7 +44,7 @@
 static lv_obj_t   *box;
 static lv_obj_t   *tx_tag;
 static lv_timer_t *timer;
-static Observer   *watch[4];
+static Observer   *watch[3];
 static int         width;
 static int64_t     due_us;
 static bool        was_tx;
@@ -338,7 +338,6 @@ bool app_wf_start(lv_obj_t *b, const app_wf_cfg_t *opt) {
     watch[0] = subject_subscribe((Subject *)cfg.cur.fg_freq(), watch_cb, NULL);
     watch[1] = subject_subscribe((Subject *)cfg.band.if_shift(), watch_cb, NULL);
     watch[2] = subject_subscribe((Subject *)cfg.mode.zoom(), watch_cb, NULL);
-    watch[3] = subject_subscribe((Subject *)cfg.cur.mode_lo_offset(), watch_cb, NULL);
     timer    = lv_timer_create(timer_cb, TICK_MS, NULL);
 
     atomic_store(&stop_txmon, false);

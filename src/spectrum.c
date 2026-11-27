@@ -68,7 +68,6 @@ static int32_t filter_from = 0;
 static int32_t filter_to   = 3000;
 static int32_t fg_freq;
 static int32_t rit;
-static int32_t mode_lo_offset;
 static int32_t if_shift;
 
 static int32_t dnf_show = false;
@@ -144,7 +143,6 @@ static void on_zoom_changed(Subject *subj, void *user_data);
 static void update_filters(Subject *subj, void *user_data);
 static void update_dnf(Subject *subj, void *user_data);
 static void update_center_line(Subject *subj, void *user_data);
-static void on_mode_lo_offset_change(Subject *subj, void *user_data);
 static void on_if_shift_change(Subject *subj, void *user_data);
 static void on_fg_freq_change(Subject *subj, void *user_data);
 static void on_rit_change(Subject *subj, void *user_data);
@@ -167,7 +165,7 @@ static void spectrum_blend_px(uint32_t *buf, int stride, int x, int y, float bri
 
 
 static lv_coord_t spectrum_markers_offset(void) {
-    return ((mode_lo_offset + if_shift) * SPECTRUM_NFFT + width_hz / 2) / width_hz;
+    return (if_shift * SPECTRUM_NFFT + width_hz / 2) / width_hz;
 }
 
 static void spectrum_overlay_draw_cb(lv_event_t *e) {
@@ -396,7 +394,6 @@ lv_obj_t *spectrum_init(lv_obj_t *overlay_parent, lv_coord_t y, lv_coord_t h) {
     subject_subscribe_and_notify((Subject *)cfg.cur.mode(), update_filters, NULL);
 
     subject_subscribe_and_notify((Subject *)cfg.cur.mode(), update_center_line, NULL);
-    subject_subscribe_and_notify((Subject *)cfg.cur.mode_lo_offset(), on_mode_lo_offset_change, NULL);
     subject_subscribe_and_notify((Subject *)cfg.band.if_shift(), on_if_shift_change, NULL);
 
     subject_subscribe((Subject *)cfg.cur.mode(), update_dnf, NULL);
@@ -670,12 +667,6 @@ static void update_center_line(Subject *subj, void *user_data) {
     lv_obj_invalidate(obj);
 }
 
-static void on_mode_lo_offset_change(Subject *subj, void *user_data) {
-    mode_lo_offset = subject_i_get((SubjectInt*) subj);
-    __atomic_store_n(&s_cond_dirty, 1, __ATOMIC_RELEASE);
-    lv_obj_invalidate(obj);
-}
-
 static void on_if_shift_change(Subject *subj, void *user_data) {
     if_shift = subject_i_get((SubjectInt*) subj);
     __atomic_store_n(&s_cond_dirty, 1, __ATOMIC_RELEASE);
@@ -755,15 +746,15 @@ static int32_t spectrum_compute_offset(void) {
     int32_t w = SPECTRUM_NFFT;
 
     if (spectrum_tx) {
-        return ((mode_lo_offset + if_shift) * w + width_hz / 2) / width_hz;
+        return (if_shift * w + width_hz / 2) / width_hz;
     }
 
     int32_t data_shift = 0;
     if (cur_base_lo_freq) {
         // Handle delay between sending new settings to base and new data flow
-        data_shift = cur_base_lo_freq - (fg_freq + mode_lo_offset - if_shift + rit);
+        data_shift = cur_base_lo_freq - (fg_freq - if_shift + rit);
     }
-    return ((mode_lo_offset + data_shift) * w + width_hz / 2) / width_hz;
+    return (data_shift * w + width_hz / 2) / width_hz;
 }
 
 /* Fill one physical row from column x_top to the bottom of the strip. */
@@ -906,7 +897,7 @@ static void spectrum_draw_polyline(uint32_t *buf, int stride, float min, float m
  * base firmware (which sends 0) the one the VFO gives, as
  * spectrum_compute_offset() takes it. */
 static int32_t spec3d_vfo_freq(void) {
-    return cur_base_lo_freq ? cur_base_lo_freq : fg_freq + mode_lo_offset - if_shift + rit;
+    return cur_base_lo_freq ? cur_base_lo_freq : fg_freq - if_shift + rit;
 }
 
 /* The frequency the history is drawn against: the one now, or while

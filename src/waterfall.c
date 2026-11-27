@@ -53,7 +53,6 @@ static wf_data_row_t    *wf_rows;
 static uint16_t         last_row_id;
 
 static int32_t          wf_center_freq = 0;
-static int32_t          mode_lo_offset = 0;
 static int32_t          if_shift = 0;
 
 static uint8_t          refresh_period = 1;
@@ -76,7 +75,6 @@ static int s_cond_dirty = 1;
 
 static void on_zoom_changed(Subject *subj, void *user_data);
 static void update_freq_cb(Subject *subj, void *user_data);
-static void on_mode_lo_offset_change(Subject *subj, void *user_data);
 // static void on_if_shift_changed(Subject *subj, void *user_data);
 static void on_dialog_start_cb(void *s, lv_msg_t *m);
 static void on_dialog_stop_cb(void *s, lv_msg_t *m);
@@ -113,7 +111,6 @@ lv_obj_t * waterfall_init(lv_obj_t * overlay_parent, lv_coord_t y, lv_coord_t h)
     subject_subscribe((Subject*)cfg.cur.fg_freq(), update_freq_cb, NULL);
     subject_subscribe_and_notify((Subject*)cfg.band.if_shift(), update_freq_cb, NULL);
     subject_subscribe_delayed_and_notify((Subject*)cfg.mode.zoom(), on_zoom_changed, NULL);
-    subject_subscribe_and_notify((Subject*)cfg.cur.mode_lo_offset(), on_mode_lo_offset_change, NULL);
 
     lv_msg_subscribe(MSG_DIALOG_START, on_dialog_start_cb, NULL);
     lv_msg_subscribe(MSG_DIALOG_STOP, on_dialog_stop_cb, NULL);
@@ -164,10 +161,7 @@ void waterfall_data(const float *data_buf, uint16_t size, bool tx, uint32_t base
     scroll_down();
 
     if (base_freq == 0) {
-        base_freq = wf_center_freq + mode_lo_offset;
-    } else if (tx) {
-        // New patched firmware
-        base_freq += mode_lo_offset;
+        base_freq = wf_center_freq;
     }
     wf_rows[last_row_id].center_freq = base_freq;
     wf_rows[last_row_id].width = width_hz;
@@ -397,11 +391,6 @@ static void on_zoom_changed(Subject *subj, void *user_data) {
     (void) subj;
     (void) user_data;
     /* The span follows the frames (zoom is derived from the row width); repaint. */
-    __atomic_store_n(&s_cond_dirty, 1, __ATOMIC_RELEASE);
-}
-
-static void on_mode_lo_offset_change(Subject *subj, void *user_data) {
-    mode_lo_offset = subject_i_get((SubjectInt*)subj);
     __atomic_store_n(&s_cond_dirty, 1, __ATOMIC_RELEASE);
 }
 

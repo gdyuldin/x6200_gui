@@ -60,9 +60,6 @@ SettingsManager::SettingsManager()
       cp_cur_pre([this]() { return cur_pre_get(); }, [this](int32_t pre) { cur_pre_set(pre); }),
       cp_cur_agc([this]() { return cur_agc_get(); }, [this](int32_t agc) { cur_agc_set(agc); }),
 
-      // Mode LO offset: CW→-key_tone, CWR→+key_tone, else 0. One-way (no reverse).
-      cp_mode_lo_offset([this]() { return lo_offset_compute(); }),
-
       // Computed current filter params. The compute fns derive the effective
       // filter edges/bw from the MODE-scoped filter params (and key_tone for
       // CW) according to the active mode's category; the reverse fns write
@@ -104,7 +101,6 @@ void SettingsManager::reset_state() {
     cp_cur_att.clear_sources();
     cp_cur_pre.clear_sources();
     cp_cur_agc.clear_sources();
-    cp_mode_lo_offset.clear_sources();
     cp_cur_filter_low.clear_sources();
     cp_cur_filter_high.clear_sources();
     cp_cur_filter_bw.clear_sources();
@@ -240,10 +236,6 @@ void SettingsManager::init_load(void (*on_db_error)(const char *msg)) {
         cp_bg_freq.bind(p_band_vfob_freq);
         cp_bg_freq.bind(p_band_current_vfo);
         cp_bg_freq.recompute();
-
-        cp_mode_lo_offset.bind(cp_cur_mode);
-        cp_mode_lo_offset.bind(p_key_tone);
-        cp_mode_lo_offset.recompute();
 
         // Bind the computed filter params to their sources (filter_low/high +
         // key_tone) so reverse writes to them propagate to the sibling cur_* and
@@ -1031,14 +1023,3 @@ std::string SettingsManager::encoder_bind_validate(const std::string &val) {
     return result;
 }
 
-int32_t SettingsManager::lo_offset_compute() {
-    int32_t mode = cp_cur_mode.get();
-    int32_t key_tone = p_key_tone.get();
-    if (mode == x6100_mode_cw) {
-        return -key_tone;
-    }
-    if (mode == x6100_mode_cwr) {
-        return key_tone;
-    }
-    return 0;
-}

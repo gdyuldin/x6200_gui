@@ -586,10 +586,6 @@ class SettingsManager {
     ComputedParameter<int32_t> cp_cur_agc;
     ComputedParameter<int32_t> cp_bg_freq;
 
-    // Computed mode LO offset: CW → -key_tone, CWR → +key_tone, else 0.
-    // Driven by cp_cur_mode and p_key_tone.
-    ComputedParameter<int32_t> cp_mode_lo_offset;
-
     // Computed current filter params for the active MODE category. The compute
     // fns map the MODE-scoped filter_low/filter_high (and key_tone for CW)
     // through the mode category (SSB/AM/FM/CW); the reverse fns write back into
@@ -801,8 +797,6 @@ class SettingsManager {
     int32_t cur_filter_low_compute();
     int32_t cur_filter_high_compute();
     int32_t cur_filter_bw_compute();
-
-    int32_t lo_offset_compute();
 
     // reverse fns for cp_cur_filter_{low,high,bw}: map back into
     // p_mode_filter_low/high per the current mode category.

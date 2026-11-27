@@ -421,7 +421,6 @@ typedef struct {
     ComputedParamInt *(*agc)(void); /* cp_cur_agc */
     ComputedParamInt *(*att)(void); /* cp_cur_att */
     ComputedParamInt *(*pre)(void); /* cp_cur_pre */
-    ComputedParamInt *(*mode_lo_offset)(void); /* cp_mode_lo_offset */
     ComputedParamInt *(*sql)(void); /* cp_cur_sql: p_sql_fm for NFM/WFM, else p_squelch */
 } cfg_computed_refs_t;
 

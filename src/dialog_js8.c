@@ -694,7 +694,7 @@ static float       wf_avg[WIDTH];   /* receiver thread */
 static bool        wf_avg_set;
 /* What makes the main screen's spectrum and waterfall redraw their part of
  * the lower plane, over ours (js8_wf_repaint_soon). */
-static Observer *wf_watch[4];
+static Observer *wf_watch[3];
 /* NR, NB and the notches: off while JS8 is open (dsp_held_cb). */
 static Observer *dsp_watch[4];
 
@@ -3563,7 +3563,6 @@ static void construct_cb(lv_obj_t *parent) {
     wf_watch[0] = subject_subscribe((Subject *)cfg.cur.fg_freq(), wf_watch_cb, NULL);
     wf_watch[1] = subject_subscribe((Subject *)cfg.band.if_shift(), wf_watch_cb, NULL);
     wf_watch[2] = subject_subscribe((Subject *)cfg.mode.zoom(), wf_watch_cb, NULL);
-    wf_watch[3] = subject_subscribe((Subject *)cfg.cur.mode_lo_offset(), wf_watch_cb, NULL);
     wf_due_us   = 0;
     gui_last_us = health_start_us = 0; /* no stall counted across a close */
     gui_stalls  = 0;
