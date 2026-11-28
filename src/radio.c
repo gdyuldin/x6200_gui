@@ -132,6 +132,10 @@ static pthread_cond_t   telem_cond = PTHREAD_COND_INITIALIZER;
 static x6200_telemetry_t telem_latest;
 static bool             telem_pending = false;
 
+/* Set while a firmware upgrade owns the UART/I2C: the whole radio tick (flow
+ * reads, link restart, idle commands) is skipped. */
+static volatile bool    radio_suspended = false;
+
 static radio_state_t    state = RADIO_RX;
 static uint64_t         now_time;
 static uint64_t         prev_time;
@@ -512,6 +516,10 @@ void radio_shutdown() {
 
 radio_state_t radio_get_state() {
     return state;
+}
+
+void radio_set_suspended(bool on) {
+    radio_suspended = on;
 }
 
 void radio_set_freq(int32_t freq) {
@@ -1279,6 +1287,11 @@ static bool radio_tick() {
 
 static void * radio_thread(void *arg) {
     while (app_is_running) {
+        if (radio_suspended) {
+            usleep(20 * 1000);
+            continue;
+        }
+
         radio_thread_wait();
 
         now_time = get_time();

@@ -42,6 +42,11 @@ void radio_shutdown();
 void radio_bb_reset();
 radio_state_t radio_get_state();
 
+/* While a firmware upgrade owns the UART/I2C, the radio thread must not poll
+ * the flow, issue control commands or restart the link. Called from the UI
+ * thread. */
+void radio_set_suspended(bool on);
+
 extern SubjectInt *radio_fg_freq_subj; // FG freq according split and tx
 extern SubjectInt *radio_bg_freq_subj; // BG freq according split and tx
 

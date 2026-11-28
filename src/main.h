@@ -8,6 +8,8 @@
 
 #pragma once
 
+#include <signal.h>
+
 #include "rotary.h"
 #include "encoder.h"
 
@@ -18,3 +20,4 @@ extern rotary_t     *vol;
 extern encoder_t    *mfk;
 extern lv_obj_t     *overlay_scr;
 extern lv_obj_t     *primary_scr;
+extern volatile sig_atomic_t app_is_running;
