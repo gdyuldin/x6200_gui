@@ -18,6 +18,7 @@
 #include <string.h>
 #include <time.h>
 
+#include <aether_radio/x6200_control/control.h>
 #include <aether_radio/x6200_control/low/flow.h>
 #include <aether_radio/x6100_control/low/gpio.h>
 
@@ -230,7 +231,7 @@ static void init_display_freqs(void) {
 }
 
 /* Switch to the ext COBS stream when the base firmware supports it.
- * Discovery only reads the layout word and leaves the firmware untouched; if it
+ * Probing only reads the layout word and leaves the firmware untouched; if it
  * fails (no extended page, or a layout the host does not know) the radio stays
  * on the default SLIP/OEM flow and no ext call is made.
  *
@@ -240,16 +241,20 @@ static void init_display_freqs(void) {
  * then, so telemetry is delivered through the callback instead.
  *
  * All of it is one-way until the base is reflashed, so this runs once at
- * startup. Discovery only reads the layout word; when it fails the radio stays
+ * startup. Probing only reads the layout word; when it fails the radio stays
  * on the default SLIP/OEM flow and PulseAudio. */
 static bool radio_enable_ext(void) {
     x6200_ext_caps_t caps;
 
-    if (!x6200_control_ext_discover(&caps)) {
+    if (!x6200_control_ext_probe(&caps)) {
         return false;
     }
-    if (!x6200_control_ext_enable(&caps, X6200_ROUTE_DEMOD)) {
-        LV_LOG_WARN("Ext stream: enable failed; staying on the default flow");
+    if (!x6200_control_ext_enter(&caps)) {
+        LV_LOG_WARN("Ext stream: enter failed; staying on the default flow");
+        return false;
+    }
+    if (!x6200_control_ext_set_routes(X6200_ROUTE_DEMOD)) {
+        LV_LOG_WARN("Ext stream: set routes failed; staying on the default flow");
         return false;
     }
     if (!x6200_control_ext_set_telemetry_profile(1)) {
