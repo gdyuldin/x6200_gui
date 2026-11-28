@@ -250,9 +250,9 @@ lv_obj_t *tx_info_init(lv_obj_t *parent) {
         lv_obj_add_event_cb(bars[row], bar_draw_cb, LV_EVENT_DRAW_MAIN, (void *)(intptr_t)row);
     }
 
-    /* PWR's scale, 0-10 W over the thick bar */
-    for (int w = 0; w <= 10; w += 2) {
-        lv_coord_t x = bar_geo[0].x + bar_geo[0].w * w / 10;
+    /* PWR's scale, 0-8 W over the thick bar */
+    for (int w = 0; w <= max_pwr; w += 2) {
+        lv_coord_t x = bar_geo[0].x + bar_geo[0].w * w / max_pwr;
         lv_obj_t  *l = add_label(x - 15, -4, 30, &sony_14, LV_TEXT_ALIGN_CENTER, "");
 
         lv_label_set_text_fmt(l, "%d", w);
