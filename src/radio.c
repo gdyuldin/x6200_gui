@@ -907,6 +907,7 @@ static void on_low_filter_change(Subject *subj, void *user_data) {
         return;
     }
     int32_t low = cparam_i_get(cfg.filter.low());
+    LV_LOG_USER("Set low filter: %i", low);
     radio_lock();
     x6200_control_rx_filter_set_low(low);
     radio_unlock();
@@ -920,11 +921,13 @@ static void on_high_filter_change(Subject *subj, void *user_data) {
         case x6100_mode_nfm:
         case x6100_mode_wfm:
             // For AM/SAM/NFM/WFM BASE uses absolute low and high values to choose LPF filters for I and Q
+            LV_LOG_USER("Set filters: %i, %i", -high, high);
             radio_lock();
             x6200_control_rx_filter_set(-high, high);
             radio_unlock();
             return;
     }
+    LV_LOG_USER("Set high filter: %i", high);
     radio_lock();
     x6200_control_rx_filter_set_high(high);
     radio_unlock();

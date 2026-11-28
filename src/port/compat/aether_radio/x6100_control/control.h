@@ -66,11 +66,11 @@ static inline void x6100_control_moni_set(uint16_t level){ x6200_control_monitor
 
 /* ---- TX/RX filters ---- */
 
-static inline void x6100_control_tx_filter_low_set(uint16_t freq)  { x6200_control_rx_filter_set_low((int16_t) freq); }  /* TODO(port): verify */
-static inline void x6100_control_tx_filter_high_set(uint16_t freq) { x6200_control_rx_filter_set_high((int16_t) freq); } /* TODO(port): verify */
+static inline void x6100_control_tx_filter_low_set(uint16_t freq)  { x6200_control_ext_set_tx_filter_low(freq); }
+static inline void x6100_control_tx_filter_high_set(uint16_t freq) { x6200_control_ext_set_tx_filter_high(freq); }
 
-static inline void x6100_control_cessb_set(bool on)          { (void) on; }    /* TODO(port) */
-static inline void x6100_control_cessb_power_up_set(float v) { (void) v; }     /* TODO(port) */
+static inline void x6100_control_cessb_set(bool on)          { x6200_control_ext_set_cessb_enable(on); }
+static inline void x6100_control_cessb_power_up_set(float v) { x6200_control_ext_set_cessb_level(v); }
 
 /* ---- Operation ---- */
 
@@ -98,8 +98,8 @@ static inline void x6100_control_key_vol_set(uint16_t vol)               { x6200
 static inline void x6100_control_key_train_set(bool train)               { x6200_control_key_train_set(train); }
 static inline void x6100_control_qsk_time_set(uint16_t time)             { x6200_control_qsk_time_set(time); }
 static inline void x6100_control_key_ratio_set(float ratio)              { x6200_control_key_ratio_set(ratio); }
-static inline void x6100_control_cw_peak_set(bool on)                    { (void) on; }   /* TODO(port) */
-static inline void x6100_control_cw_peak_q_set(uint8_t q)                { (void) q; }    /* TODO(port) */
+static inline void x6100_control_cw_peak_set(bool on)                    { x6200_control_ext_set_cw_peak_enable(on); }
+static inline void x6100_control_cw_peak_q_set(uint8_t q)                { x6200_control_ext_set_cw_peak_q(q); }
 
 /* ---- Line ---- */
 
