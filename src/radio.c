@@ -35,6 +35,7 @@
 #include "pubsub_ids.h"
 #include "scheduler.h"
 #include "diag_log.h"
+#include "port/radio_caps.h"
 
 /*********************
  *      DEFINES
@@ -120,7 +121,6 @@ static bool             radio_pthread_started = false;
 
 static x6200_flow_t    *pack;
 static x6200_telemetry_t telemetry;
-static x6100_base_ver_t base_ver;
 static int8_t           audio_in_lvl;
 
 /* Ext firmware: the flow library owns the UART threads and publishes
@@ -257,6 +257,7 @@ static bool radio_enable_ext(void) {
         LV_LOG_WARN("Ext stream: enter failed; staying on the default flow");
         return false;
     }
+    radio_caps_set_ext(true);
     if (!x6200_control_ext_set_routes(X6200_ROUTE_DEMOD)) {
         LV_LOG_WARN("Ext stream: set routes failed; staying on the default flow");
         return false;
@@ -364,13 +365,7 @@ void radio_init() {
 }
 
 void radio_start() {
-
-    base_ver = x6100_control_get_base_ver();
-
-    // Enable center mode by default (old behavior)
-    if ((util_compare_version(base_ver, (x6100_base_ver_t){1, 1, 9, 0}) >= 0) || (base_ver.rev >= 8)) {
-        x6100_control_if_shift_set(false);
-    }
+    const radio_caps_t *caps = radio_caps();
 
     pack = malloc(sizeof(x6200_flow_t));
 
@@ -393,12 +388,9 @@ void radio_start() {
     subject_subscribe_and_notify((Subject*)cfg.band.split(), on_change_uint8, x6100_control_split_set);
     subject_subscribe_and_notify((Subject*)cfg.rfgain(), on_change_uint8, x6100_control_rfg_set);
 
-    subject_subscribe_and_notify((Subject*)cfg.band.if_shift(), on_if_shift_change, NULL);
-
-    subject_subscribe_and_notify((Subject*)cfg.band.tx_i_offset(), on_change_int32, x6100_control_tx_i_offset_set);
-    subject_subscribe_and_notify((Subject*)cfg.band.tx_q_offset(), on_change_int32, x6100_control_tx_q_offset_set);
-
-    subject_subscribe((Subject*)cfg.band_id(), on_band_change, NULL);
+    if (caps->if_shift) {
+        subject_subscribe_and_notify((Subject*)cfg.band.if_shift(), on_if_shift_change, NULL);
+    }
 
     subject_subscribe((Subject*)cfg.cur.agc(), update_agc_time, NULL);
     subject_subscribe_and_notify((Subject*)cfg.cur.mode(), update_agc_time, NULL);
@@ -412,16 +404,15 @@ void radio_start() {
     subject_subscribe_and_notify((Subject*)cfg.volume(), on_volume_change, NULL);
     subject_subscribe_and_notify((Subject*)cfg.cur.sql(), on_change_squelch, NULL);
     subject_subscribe_and_notify((Subject*)cfg.pwr(), on_change_float, x6100_control_txpwr_set);
-    subject_subscribe_and_notify((Subject*)cfg.dsp.output_gain(), on_change_float, x6100_control_adc_dac_gain_set);
-    subject_subscribe_and_notify((Subject*)cfg.band.dac_offset(), on_change_float, x6100_control_dac_gain_set);
     subject_subscribe_and_notify((Subject*)cfg.atu_enabled(), on_change_uint8, x6100_control_atu_set);
     cfg_atu_network_subscribe(on_atu_network_change, NULL);
     on_atu_network_change(NULL, NULL);
 
     /* Compressor */
     subject_subscribe_and_notify((Subject*)cfg.dsp.comp(), on_change_comp_ratio, NULL);
-    subject_subscribe_and_notify((Subject*)cfg.dsp.comp_threshold_offset(), on_change_float, x6100_control_comp_threshold_set);
-    subject_subscribe_and_notify((Subject*)cfg.dsp.comp_makeup_offset(), on_change_float, x6100_control_comp_makeup_set);
+    if (caps->comp_threshold) {
+        subject_subscribe_and_notify((Subject*)cfg.dsp.comp_threshold_offset(), on_change_float, x6100_control_comp_threshold_set);
+    }
 
     /* VOX */
     subject_subscribe_and_notify((Subject*)cfg.vox.on(), on_change_uint8, x6100_control_vox_set);
@@ -436,13 +427,16 @@ void radio_start() {
 
     subject_subscribe_and_notify((Subject*)cfg.rit(), base_control_command, (void*)x6100_rit);
     subject_subscribe_and_notify((Subject*)cfg.xit(), base_control_command, (void*)x6100_xit);
-    subject_subscribe_and_notify((Subject*)cfg.dsp.fm_emphasis(), on_change_bool, x6100_control_fm_emp);
 
-    subject_subscribe_and_notify((Subject*)cfg.dsp.tx_filter_low(), on_change_uint16, x6100_control_tx_filter_low_set);
-    subject_subscribe_and_notify((Subject*)cfg.dsp.tx_filter_high(), on_change_uint16, x6100_control_tx_filter_high_set);
+    if (caps->tx_filter) {
+        subject_subscribe_and_notify((Subject*)cfg.dsp.tx_filter_low(), on_change_uint16, x6100_control_tx_filter_low_set);
+        subject_subscribe_and_notify((Subject*)cfg.dsp.tx_filter_high(), on_change_uint16, x6100_control_tx_filter_high_set);
+    }
 
-    subject_subscribe_and_notify((Subject*)cfg.dsp.cessb_on(), on_change_bool, x6100_control_cessb_set);
-    subject_subscribe_and_notify((Subject*)cfg.dsp.cessb_power_up(), on_change_float, x6100_control_cessb_power_up_set);
+    if (caps->cessb) {
+        subject_subscribe_and_notify((Subject*)cfg.dsp.cessb_on(), on_change_bool, x6100_control_cessb_set);
+        subject_subscribe_and_notify((Subject*)cfg.dsp.cessb_power_up(), on_change_float, x6100_control_cessb_power_up_set);
+    }
 
     subject_subscribe_and_notify((Subject*)cfg.cw.key_tone(), on_change_uint16, x6100_control_key_tone_set);
     subject_subscribe_and_notify((Subject*)cfg.cw.key_speed(), on_change_uint8, x6100_control_key_speed_set);
@@ -480,10 +474,6 @@ void radio_start() {
     subject_subscribe_and_notify((Subject*)cfg.radio.spmode(), on_change_bool, x6100_control_spmode_set);
     subject_subscribe_and_notify((Subject*)cfg.radio.line_in(), on_change_uint8, x6100_control_linein_set);
     subject_subscribe_and_notify((Subject*)cfg.radio.line_out(), on_change_uint8, x6100_control_lineout_set);
-
-    if (base_ver.rev >= 8) {
-        x6100_control_bf16_flow_set(true);
-    }
 
     prev_time = get_time();
     idle_time = prev_time;
@@ -1010,24 +1000,6 @@ static void on_if_shift_change(Subject *subj, void *user_data) {
     }
     x6100_vfo_t vfo = param_i_get(cfg.band.current_vfo());
     on_vfo_freq_change(NULL, (void*)vfo);
-}
-
-static void on_band_change(Subject *subj, void *user_data) {
-    // Workaround for bug with ignored IQ offset on band change from BASE
-    int32_t i_val = param_i_get(cfg.band.tx_i_offset());
-    int32_t q_val = param_i_get(cfg.band.tx_q_offset());
-    if (i_val == (int32_t)x6100_control_get(x6100_txiofs)) {
-        i_val++;
-    }
-    radio_lock();
-    x6100_control_tx_i_offset_set(i_val);
-    radio_unlock();
-    if (q_val == (int32_t)x6100_control_get(x6100_txqofs)) {
-        q_val ++;
-    }
-    radio_lock();
-    x6100_control_tx_q_offset_set(q_val);
-    radio_unlock();
 }
 
 static void base_control_command(Subject *subj, void *user_data) {

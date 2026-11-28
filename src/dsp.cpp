@@ -34,8 +34,6 @@ extern "C" {
 }
 
 #define DB_OFFSET -34.0f
-#define OEM_PSD_DELAY 4
-#define R8_PSD_DELAY 0
 
 /* Chunks accumulated by the internal meter accumulator before the S-meter and
  * (see DSP_METER_NOISE_ENABLED) the noise floor / auto-levels are refreshed. */
@@ -60,9 +58,6 @@ class ChunkedSpgram;
 static iirfilt_cccf dc_block;
 
 static pthread_mutex_t spectrum_mux = PTHREAD_MUTEX_INITIALIZER;
-
-static x6100_base_ver_t base_ver;
-static bool fw_dc_blocker = false;  // BASE firmware performs a DC blocker on IQ
 
 /* Firmware decimation exponent reported through flow_info (fft_dec). The BASE
  * firmware always decimates on the supported revisions; only the reported
@@ -92,7 +87,6 @@ static uint32_t meter_count = 0;
 static cfloat buf_filtered[RADIO_SAMPLES * 2];
 
 static uint32_t cur_freq;
-static uint8_t  psd_delay;
 static uint8_t  min_max_delay;
 static bool     cur_tx;
 
@@ -319,28 +313,10 @@ class ChunkedSpgram {
 /* * */
 
 void dsp_init() {
-    base_ver = x6100_control_get_base_ver();
-
-    /* Only firmware with the decimating flow is supported. Older firmware is
-     * logged and treated as if it decimated (degraded operation). */
-    bool supported = (util_compare_version(base_ver, (x6100_base_ver_t){1, 1, 9, 0}) >= 0) || (base_ver.rev >= 8);
-    if (!supported) {
-        LV_LOG_ERROR("BASE firmware is too old, not fully supported");
-    }
-    if (base_ver.rev >= 8) {
-        fw_dc_blocker = true;
-    }
-
     spgram_rx = new ChunkedSpgram(DSP_MAX_NFFT);
     spgram_tx = new ChunkedSpgram(DSP_MAX_NFFT);
 
     dc_block = iirfilt_cccf_create_dc_blocker(0.005f);
-
-    if (base_ver.rev < 8) {
-        psd_delay = OEM_PSD_DELAY;
-    } else {
-        psd_delay = R8_PSD_DELAY;
-    }
 
     audio_dc_blocker = iirfilt_rrrf_create_dc_blocker(2.0f * M_PI_2f32 * 50.0f / AUDIO_CAPTURE_RATE);
 
@@ -510,12 +486,6 @@ static void decimate_emit(FrameSub &s, bool tx, uint32_t base_freq, uint32_t wid
 }
 
 void dsp_reset() {
-    if (base_ver.rev < 8) {
-        psd_delay = OEM_PSD_DELAY;
-    } else {
-        psd_delay = R8_PSD_DELAY;
-    }
-
     iirfilt_cccf_reset(dc_block);
     spgram_rx->reset();
     spgram_tx->reset();
@@ -529,9 +499,7 @@ static void process_samples(cfloat *buf_samples, uint16_t size, bool tx) {
         buf_filtered[i] = {buf_samples[i].imag(), buf_samples[i].real()};
     }
 
-    if (!fw_dc_blocker) {
-        iirfilt_cccf_execute_block(dc_block, buf_filtered, size, buf_filtered);
-    }
+    iirfilt_cccf_execute_block(dc_block, buf_filtered, size, buf_filtered);
 
     ChunkedSpgram *sg = tx ? spgram_tx : spgram_rx;
     sg->execute_block(buf_filtered, size, psd_lin);
@@ -683,7 +651,7 @@ static void deliver_frames(bool tx, uint32_t base_freq, uint8_t fft_dec, bool va
 
         /* Frames collected while the base frequency was changing are dropped
          * unless the subscriber opts in (spectrum keeps them). */
-        const bool dirty = (vary_freq || psd_delay) && !s.allow_vary_freq;
+        const bool dirty = vary_freq && !s.allow_vary_freq;
 
         if (dirty) {
             /* The dirty chunk is not used, but it still advances the cadence
@@ -744,10 +712,6 @@ void dsp_samples(cfloat *buf_samples, uint16_t size, bool tx, uint32_t base_freq
 
     if (fft_dec && (fft_dec != spectrum_factor)) {
         set_spectrum_factor(fft_dec);
-    }
-
-    if (psd_delay) {
-        psd_delay--;
     }
 
     /* Subscriber accumulators do not survive a direction change; the meter keeps
@@ -898,19 +862,17 @@ static void on_zoom_change(Subject *subj, void *user_data) {
 
     zoom_level_offset = log2f(new_zoom) * 3.0f;
 
-    if (base_ver.rev < 8) {
-        // OEM BASE >= 1.1.9 decimates in firmware but does not report fft_dec
-        // back via flow_info, so the feedback path in dsp_samples() never fires
-        // and spectrum_factor stays at 1. Sync it locally instead.  The firmware
-        // decimates at most to fft_dec 3; extra CW steps go to fft_zoom_cw.
-        uint8_t exp = 0;
-        int32_t z = new_zoom;
-        while ((z > 1) && (exp < 3)) {
-            exp++;
-            z >>= 1;
-        }
-        set_spectrum_factor(exp > 1 ? exp : 1);
+    // The base decimates in firmware but does not report fft_dec back through
+    // flow_info, so the feedback path in dsp_samples() never fires and
+    // spectrum_factor stays at 1. Sync it locally instead. The firmware
+    // decimates at most to fft_dec 3; extra CW steps go to fft_zoom_cw.
+    uint8_t exp = 0;
+    int32_t z = new_zoom;
+    while ((z > 1) && (exp < 3)) {
+        exp++;
+        z >>= 1;
     }
+    set_spectrum_factor(exp > 1 ? exp : 1);
 }
 
 static void update_filters(Subject *subj, void *user_data) {
@@ -956,12 +918,7 @@ static void on_s_meter_offset_change(Subject *subj, void *user_data) {
 
 static void on_cur_freq_change(Subject *subj, void *user_data) {
     int32_t new_freq = static_cast<SubjectT<int32_t> *>(subj)->get();
-    if (base_ver.rev < 8) {
-        psd_delay = OEM_PSD_DELAY;
-        cur_freq = new_freq;
-    } else {
-        psd_delay = R8_PSD_DELAY;
-    }
+    cur_freq = new_freq;
 }
 
 float dsp_get_s_meter_db() {

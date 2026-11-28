@@ -10,6 +10,7 @@
 #include <unistd.h>
 
 #include "../display.h"
+#include "../port/radio_caps.h"
 #include "../settings_types.h"
 #include "../voice.h"
 
@@ -365,102 +366,16 @@ static void make_sp_mode(SettingsPage &page) {
     page.row++;
 }
 
-/***** COMP THRESHOLD, MAKEUP *****/
+/***** COMP THRESHOLD *****/
 
-#define COMP_TH_MAKEUP_STEP 0.5f
+#define COMP_THRESHOLD_STEP 0.5f
 
-static void make_comp_th_makeup(SettingsPage &page) {
-    page.label("Comp threshold, makeup");
+static void make_comp_threshold(SettingsPage &page) {
+    page.label("Comp threshold");
 
     lv_obj_t *cell = page.cell(1, 3, SMALL_3);
-    page.slider_float(cell, *cfg.dsp.comp_threshold_offset(), -15.0f, 15.0f, COMP_TH_MAKEUP_STEP, SMALL_3 - 120,
+    page.slider_float(cell, *cfg.dsp.comp_threshold_offset(), -15.0f, 15.0f, COMP_THRESHOLD_STEP, SMALL_3 - 120,
                       "%0.1f");
-
-    cell = page.cell(4, 3, SMALL_3);
-    page.slider_float(cell, *cfg.dsp.comp_makeup_offset(), -15.0f, 15.0f, COMP_TH_MAKEUP_STEP, SMALL_3 - 120, "%0.1f");
-
-    page.row++;
-}
-
-/***** TX IQ OFFSETS *****/
-
-#define TX_OFFSET_SCALE 50
-
-static void on_tx_offset_change(Subject *subj, void *user_data) {
-    lv_obj_t *slider = (lv_obj_t *)user_data;
-    auto     *subj_t = static_cast<SubjectInt *>(subj);
-    lv_slider_set_value(slider, subj_t->get() / TX_OFFSET_SCALE, LV_ANIM_OFF);
-    lv_event_send(slider, LV_EVENT_VALUE_CHANGED, NULL);
-}
-
-static void make_tx_offset(SettingsPage &page) {
-    lv_obj_t *cell;
-
-    page.label("TX IQ offsets");
-
-    cell = page.cell(1, 3, SMALL_3);
-
-    lv_obj_t *slider =
-        page.slider_int(cell, *cfg.band.tx_i_offset(), -10000, 10000, TX_OFFSET_SCALE, SMALL_3 - 110, "%d", nullptr, 1);
-
-    Observer *observer = cfg.band.tx_i_offset()->subscribe(on_tx_offset_change, slider);
-    page.observers.emplace_back(observer);
-
-    cell = page.cell(4, 3, SMALL_3);
-
-    slider =
-        page.slider_int(cell, *cfg.band.tx_q_offset(), -10000, 10000, TX_OFFSET_SCALE, SMALL_3 - 110, "%d", nullptr, 1);
-
-    observer = cfg.band.tx_q_offset()->subscribe(on_tx_offset_change, slider);
-    page.observers.emplace_back(observer);
-
-    page.row++;
-}
-
-/***** TX CODEC GAIN *****/
-
-#define OUTPUT_GAIN_STEP 0.2f
-
-static void make_codec_gain(SettingsPage &page) {
-    page.label("TX codec gain");
-
-    lv_obj_t *cell = page.cell(1, 3, SMALL_6);
-    page.slider_float(cell, *cfg.dsp.output_gain(), -25.0f, 25.0f, OUTPUT_GAIN_STEP, SMALL_6 - 120, "%0.1f");
-
-    page.row++;
-}
-
-/***** TX CODEC DAC GAIN *****/
-
-static void on_dac_gain_change(Subject *subj, void *user_data) {
-    lv_obj_t *slider = (lv_obj_t *)user_data;
-    lv_slider_set_value(slider, cfg.band.dac_offset()->get() / OUTPUT_GAIN_STEP, LV_ANIM_OFF);
-    lv_event_send(slider, LV_EVENT_VALUE_CHANGED, NULL);
-}
-
-static void band_out_gain_correction(SettingsPage &page) {
-    page.label("Band output gain corr");
-
-    lv_obj_t *cell = page.cell(1, 3, SMALL_6);
-
-    lv_obj_t *slider =
-        page.slider_float(cell, *cfg.band.dac_offset(), -6.0f, 6.0f, OUTPUT_GAIN_STEP, SMALL_6 - 120, "%0.1f");
-
-    Observer *observer = cfg.band.dac_offset()->subscribe(on_dac_gain_change, slider);
-    page.observers.emplace_back(observer);
-
-    page.row++;
-}
-
-/***** FM PRE/DE-EMPHASIS *****/
-
-static void make_fm_emphasis(SettingsPage &page) {
-    page.label("FM pre/de-emphasis");
-
-    lv_obj_t *obj = page.cell(4, 3, SMALL_3);
-
-    obj = page.switch_bool(obj, *cfg.dsp.fm_emphasis());
-    lv_obj_set_width(obj, SMALL_3 - 30);
 
     page.row++;
 }
@@ -595,7 +510,7 @@ static void make_transverter(SettingsPage &page, ParamInt &from, ParamInt &to, P
 void make_general_page(SettingsPage &page) {
     page.reset();
 
-    x6100_base_ver_t base_ver = x6100_control_get_base_ver();
+    const radio_caps_t *caps = radio_caps();
 
     now          = time(NULL);
     struct tm *t = localtime(&now);
@@ -618,32 +533,17 @@ void make_general_page(SettingsPage &page) {
     make_sp_mode(page);
     page.delimiter();
 
-    if (base_ver.rev >= 3) {
-        make_comp_th_makeup(page);
+    if (caps->comp_threshold) {
+        make_comp_threshold(page);
         page.delimiter();
     }
 
-    make_tx_offset(page);
-    page.delimiter();
-
-    if (base_ver.rev >= 3) {
-        make_codec_gain(page);
-        page.delimiter();
-    }
-
-    if (base_ver.rev >= 8) {
-        band_out_gain_correction(page);
-        page.delimiter();
-        make_fm_emphasis(page);
-        page.delimiter();
-    }
-
-    if (base_ver.rev >= 9) {
+    if (caps->tx_filter) {
         make_tx_filter(page);
         page.delimiter();
     }
 
-    if (base_ver.rev >= 12) {
+    if (caps->cessb) {
         make_cessb(page);
         page.delimiter();
     }

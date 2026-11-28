@@ -93,6 +93,8 @@ settings that are restored when an app closes, on every way out of it.
 ```files
 src/radio.c
 src/radio.h
+src/port/radio_caps.c
+src/port/radio_caps.h
 src/app_radio.c
 src/app_radio.h
 src/app_ports.cpp

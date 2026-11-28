@@ -481,7 +481,7 @@ void audio_init() {
     record_monitor_setup();
 }
 
-void audio_mixer_setup(x6100_base_ver_t base_ver) {
+void audio_mixer_setup(void) {
     if (ext_up) {
         /* The codec's levels are the firmware's job on the UART audio path. */
         return;
@@ -496,12 +496,8 @@ void audio_mixer_setup(x6100_base_ver_t base_ver) {
     // capture audio from radio
     res = system("amixer sset 'Mic1',0 0,0 cap");
     // mic boost
-    if (base_ver.rev >= 12) {
-        // no need for mic boost on r12 and later
-        res = system("amixer sset 'Mic1 Boost',0 0");
-    } else {
-        res = system("amixer sset 'Mic1 Boost',0 1");
-    }
+    // OEM path only: the ext stream returns above, so the codec is never used.
+    res = system("amixer sset 'Mic1 Boost',0 1");
     // disable capturing from mixer
     res = system("amixer sset 'Mixer',0 nocap");
     res = system("amixer sset 'ADC Gain',0 3");

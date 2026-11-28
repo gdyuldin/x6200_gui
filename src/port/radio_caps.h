@@ -1,0 +1,39 @@
+/*
+ * X6200 runtime capabilities.
+ *
+ * A single source of truth for what the attached base firmware exposes, so
+ * shared code asks "is this feature here?" instead of guessing from a BASE
+ * version. The set is fixed at startup from the extended-page probe.
+ */
+
+#pragma once
+
+#include <stdbool.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct {
+    bool cessb;
+    bool tx_filter;
+    bool if_shift;
+    bool comp_threshold;
+    bool comp_makeup;
+    bool fm_emphasis;
+    bool band_out_gain_corr;
+    bool tx_iq_offset;
+    bool tx_codec_gain;
+    bool bf16_flow;
+    bool dnf_auto;
+    bool audio_mic_boost;
+} radio_caps_t;
+
+const radio_caps_t *radio_caps(void);
+
+/* Call once after the extended control page has been entered successfully. */
+void radio_caps_set_ext(bool ext);
+
+#ifdef __cplusplus
+}
+#endif

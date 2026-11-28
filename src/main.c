@@ -158,7 +158,7 @@ int main(void) {
     styles_init((themes_t)param_i_get(cfg.ui.theme()));
 
     radio_init();
-    audio_mixer_setup(x6100_control_get_base_ver());
+    audio_mixer_setup();
     dsp_init();
     main_screen(overlay_scr);
 

@@ -9,6 +9,7 @@
 #include "voice.h"
 #include "format.h"
 #include "dsp.h"
+#include "port/radio_caps.h"
 
 
 extern "C" {
@@ -839,8 +840,7 @@ void controls_encoder_update(cfg_ctrl_t ctrl, int32_t diff, std::string &msg) {
 
         case CTRL_IF_SHIFT:
             {
-                x6100_base_ver_t base_ver = x6100_control_get_base_ver();
-                if ((util_compare_version(base_ver, (x6100_base_ver_t){1, 1, 9, 0}) >= 0) || (base_ver.rev >= 8)) {
+                if (radio_caps()->if_shift) {
                     i = update_param(*cfg.band.if_shift(), diff, 100);
                     snprintf(msg.data(), msg.capacity(), "IF shift: %i Hz", i);
 

@@ -31,7 +31,7 @@ typedef enum {
 typedef struct audio_player_s audio_player_t;
 
 void audio_init();
-void audio_mixer_setup(x6100_base_ver_t base_ver);
+void audio_mixer_setup(void);
 
 int audio_play(int16_t *buf, size_t samples);
 void audio_play_wait();
