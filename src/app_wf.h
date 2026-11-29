@@ -30,8 +30,10 @@ extern "C" {
  * One at a time (one app window is open). GUI thread. */
 typedef struct {
     int  lo_hz, hi_hz;  /* audio across the width */
-    /* Narrow spans (WSPR: 375 Hz): each row looks at the last FFT length of
-     * audio, not just its own 1/15 s, so the bins are as fine as they say. */
+    /* Every row transforms the last FFT length of audio, not just its own
+     * 1/15 s. Narrow spans (WSPR: 375 Hz) take one transform a row, where the
+     * bins must be as fine as they say; otherwise two overlapping ones,
+     * averaged, smooth the row. */
     bool sliding;
 } app_wf_cfg_t;
 

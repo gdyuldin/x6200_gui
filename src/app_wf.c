@@ -108,8 +108,10 @@ static float select_nth(float *v, int n, int k) {
 static void emit_row(void) {
     spgramf_get_psd(sg, psd);
     liquid_vectorf_addscalar(psd, nfft, -10.f * log10f(sqrtf(nfft)), psd);
-    if (sliding) spgramf_clear(sg); /* keep the audio: the next row's FFT reaches back over it */
-    else spgramf_reset(sg);
+    /* Clear only the PSD accumulator; the FFT buffer keeps its history, so each
+     * row transforms the last nfft samples. A reset would leave just this row's
+     * samples and taper them with the falling tail of the window. */
+    spgramf_clear(sg);
 
     /* Our own transmission goes on the air shifted (the VFO moves). */
     int shift = row_tx ? atomic_load(&tx_shift_hz) : 0;
@@ -294,7 +296,8 @@ static void make_sg(void) {
     if (sg) spgramf_destroy(sg);
     free(psd);
     nfft = n;
-    /* Sliding: a transform every row, over the last nfft samples. */
+    /* One transform a row (sliding) or two overlapping ones, averaged, which
+     * smooths the row. Either way the buffer holds the last nfft samples. */
     unsigned step = sliding ? ROW_SAMPLES : (nfft / 2 < ROW_SAMPLES / 2 ? nfft / 2 : ROW_SAMPLES / 2);
     sg            = spgramf_create(nfft, LIQUID_WINDOW_HANN, nfft, step);
     psd           = malloc(nfft * sizeof(float));
