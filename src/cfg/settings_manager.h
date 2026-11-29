@@ -199,7 +199,7 @@ class SettingsManager {
     // AGC
     Parameter<int32_t> p_agc_hang{"agc_hang", false, 0, 1,
         StorageType::GLOBAL, pending_writes_, &global_params_};
-    Parameter<int32_t> p_agc_knee{"agc_knee", -60, -100, 0,
+    Parameter<int32_t> p_agc_threshold{"agc_threshold", 16, 0, 50,
         StorageType::GLOBAL, pending_writes_, &global_params_};
     Parameter<int32_t> p_agc_slope{"agc_slope", 6, 0, 10,
         StorageType::GLOBAL, pending_writes_, &global_params_};

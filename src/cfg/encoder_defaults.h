@@ -38,7 +38,7 @@ constexpr std::array<cfg_ctrl_t, 41> kEncoderMfkDefaults = {{
     CTRL_NR,
     CTRL_NR_LEVEL,
     CTRL_AGC_HANG,
-    CTRL_AGC_KNEE,
+    CTRL_AGC_THRESHOLD,
     CTRL_AGC_SLOPE,
     CTRL_COMP,
     CTRL_CW_DECODER,

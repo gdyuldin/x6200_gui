@@ -39,7 +39,7 @@ typedef enum {
     CTRL_NR_LEVEL,
 
     CTRL_AGC_HANG,
-    CTRL_AGC_KNEE,
+    CTRL_AGC_THRESHOLD,
     CTRL_AGC_SLOPE,
     CTRL_COMP,
 

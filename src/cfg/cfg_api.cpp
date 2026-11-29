@@ -86,7 +86,7 @@ static ParamInt *cfg_cw_tune(void) { return param_ref<ParamInt>(cfg_instance().p
 static ParamFloat *cfg_cw_decoder_snr(void) { return param_ref<ParamFloat>(cfg_instance().p_cw_decoder_snr); }
 static ParamFloat *cfg_cw_decoder_snr_gist(void) { return param_ref<ParamFloat>(cfg_instance().p_cw_decoder_snr_gist); }
 static ParamInt *cfg_agc_hang(void) { return param_ref<ParamInt>(cfg_instance().p_agc_hang); }
-static ParamInt *cfg_agc_knee(void) { return param_ref<ParamInt>(cfg_instance().p_agc_knee); }
+static ParamInt *cfg_agc_threshold(void) { return param_ref<ParamInt>(cfg_instance().p_agc_threshold); }
 static ParamInt *cfg_agc_slope(void) { return param_ref<ParamInt>(cfg_instance().p_agc_slope); }
 static ParamInt *cfg_dnf(void) { return param_ref<ParamInt>(cfg_instance().p_dnf); }
 static ParamInt *cfg_dnf_center(void) { return param_ref<ParamInt>(cfg_instance().p_dnf_center); }
@@ -355,7 +355,7 @@ extern "C" const cfg_refs_t cfg = {
     },
     .agc = {
         .hang = &cfg_agc_hang,
-        .knee = &cfg_agc_knee,
+        .threshold = &cfg_agc_threshold,
         .slope = &cfg_agc_slope,
     },
     .dsp = {

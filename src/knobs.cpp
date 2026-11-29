@@ -236,7 +236,7 @@ static std::map<int, std::unique_ptr<Control>> make_controls() {
     add(CTRL_NR_LEVEL, new ControlSubjInt("NR level", cfg.dsp.nr_level()));
 
     add(CTRL_AGC_HANG, new ControlSubjOnOff("AGC hang", cfg.agc.hang()));
-    add(CTRL_AGC_KNEE, new ControlSubjInt("AGC knee", cfg.agc.knee()));
+    add(CTRL_AGC_THRESHOLD, new ControlSubjInt("AGC threshold", cfg.agc.threshold()));
     add(CTRL_AGC_SLOPE, new ControlSubjInt("AGC slope", cfg.agc.slope()));
 
     add(CTRL_KEY_SPEED, new ControlSubjInt("Key speed", cfg.cw.key_speed()));

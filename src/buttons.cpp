@@ -81,7 +81,7 @@ static const char * rit_label_getter();
 static const char * xit_label_getter();
 
 static const char * agc_hang_label_getter();
-static const char * agc_knee_label_getter();
+static const char * agc_threshold_label_getter();
 static const char * agc_slope_label_getter();
 static const char * agc_label_getter();
 static const char * att_label_getter();
@@ -199,7 +199,7 @@ static button_data_t btn_agc_hang  = {.type            = BTN_TEXT_FN,
                                       .ctrl            = CTRL_AGC_HANG,
                                       .encoder_allowed = true,
                                       .subj            = (Subject*)cfg.agc.hang()};
-static button_data_t btn_agc_knee  = make_encoder_btn(agc_knee_label_getter, CTRL_AGC_KNEE, (Subject*)cfg.agc.knee());
+static button_data_t btn_agc_threshold = make_encoder_btn(agc_threshold_label_getter, CTRL_AGC_THRESHOLD, (Subject*)cfg.agc.threshold());
 static button_data_t btn_agc_slope = make_encoder_btn(agc_slope_label_getter, CTRL_AGC_SLOPE, (Subject*)cfg.agc.slope());
 static button_data_t btn_agc       = {.type            = BTN_TEXT_FN,
                                       .label_fn        = agc_label_getter,
@@ -435,7 +435,7 @@ static buttons_page_t page_mfk_1 = {
     {&btn_mfk_p1, &btn_rit, &btn_xit, &btn_zoom, &btn_ant}
 };
 static buttons_page_t page_mfk_2 = {
-    {&btn_mfk_p2, &btn_agc_hang, &btn_agc_knee, &btn_agc_slope, &btn_comp}
+    {&btn_mfk_p2, &btn_agc_hang, &btn_agc_threshold, &btn_agc_slope, &btn_comp}
 };
 static buttons_page_t page_mfk_3 = {
     {&btn_mfk_p3, &btn_agc, &btn_att, &btn_pre, &btn_if_shift}
@@ -983,9 +983,9 @@ static const char * agc_hang_label_getter() {
     return buf;
 }
 
-static const char * agc_knee_label_getter() {
+static const char * agc_threshold_label_getter() {
     static char buf[22];
-    sprintf(buf, "AGC knee:\n%i dB", cfg.agc.knee()->get());
+    sprintf(buf, "AGC thr:\n%i dB", cfg.agc.threshold()->get());
     return buf;
 }
 

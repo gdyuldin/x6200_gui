@@ -746,6 +746,11 @@ TEST_CASE("numeric validators clamp to the UI-derived ranges", "[manager][valida
     REQUIRE(mgr.p_ant_id.get() == 5);
     mgr.p_nr_level.set(999);                    // 0..60
     REQUIRE(mgr.p_nr_level.get() == 60);
+    REQUIRE(mgr.p_agc_threshold.get() == 16);   // default
+    mgr.p_agc_threshold.set(99);                // 0..50
+    REQUIRE(mgr.p_agc_threshold.get() == 50);
+    mgr.p_agc_threshold.set(-1);
+    REQUIRE(mgr.p_agc_threshold.get() == 0);
 
     // Float scalars.
     mgr.p_key_ratio.set(10.0f);                 // 2.5..4.5

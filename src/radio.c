@@ -93,7 +93,6 @@ static void on_change_uint32(Subject *subj, void *user_data);
 static void on_change_int32(Subject *subj, void *user_data);
 static void on_change_uint16(Subject *subj, void *user_data);
 static void on_change_uint8(Subject *subj, void *user_data);
-static void on_change_int8(Subject *subj, void *user_data);
 static void on_volume_change(Subject *subj, void *user_data);
 static void on_change_squelch(Subject *subj, void *user_data);
 
@@ -450,7 +449,7 @@ void radio_start() {
     subject_subscribe_and_notify((Subject*)cfg.cw.peak_q(), on_change_uint8, x6100_control_cw_peak_q_set);
 
     subject_subscribe_and_notify((Subject*)cfg.agc.hang(), on_change_uint8, x6100_control_agc_hang_set);
-    subject_subscribe_and_notify((Subject*)cfg.agc.knee(), on_change_int8, x6100_control_agc_knee_set);
+    subject_subscribe_and_notify((Subject*)cfg.agc.threshold(), on_change_uint8, x6100_control_agc_threshold_set);
     subject_subscribe_and_notify((Subject*)cfg.agc.slope(), on_change_uint8, x6100_control_agc_slope_set);
 
     subject_subscribe_and_notify((Subject*)cfg.dsp.dnf(), on_change_uint8, x6100_control_dnf_set);
@@ -730,12 +729,6 @@ static void on_change_bool(Subject *subj, void *user_data) {
         // function expect true for phone mode (not speaker)
         new_val = !new_val;
     }
-    WITH_RADIO_LOCK(fn(new_val));
-}
-
-static void on_change_int8(Subject *subj, void *user_data) {
-    int32_t new_val = subject_i_get((SubjectInt*)subj);
-    void (*fn)(int8_t) = (void (*)(int8_t))user_data;
     WITH_RADIO_LOCK(fn(new_val));
 }
 

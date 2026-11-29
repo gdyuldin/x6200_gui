@@ -71,7 +71,7 @@ static std::map<cfg_ctrl_t, std::string> control_name_voice{
     {CTRL_NR, "NR switcher"},
     {CTRL_NR_LEVEL, "NR level"},
     {CTRL_AGC_HANG, "Auto gain hang switcher"},
-    {CTRL_AGC_KNEE, "Auto gain knee level"},
+    {CTRL_AGC_THRESHOLD, "Auto gain threshold level"},
     {CTRL_AGC_SLOPE, "Auto gain slope level"},
     {CTRL_AGC, "Auto gain mode"},
     {CTRL_ATT, "Attenuator"},
@@ -683,12 +683,12 @@ void controls_encoder_update(cfg_ctrl_t ctrl, int32_t diff, std::string &msg) {
             }
             break;
 
-        case CTRL_AGC_KNEE:
-            i = update_param(*cfg.agc.knee(), diff);
-            snprintf(msg.data(), msg.capacity(), "AGC knee: %i dB", i);
+        case CTRL_AGC_THRESHOLD:
+            i = update_param(*cfg.agc.threshold(), diff);
+            snprintf(msg.data(), msg.capacity(), "AGC threshold: %i dB", i);
 
             if (diff) {
-                voice_say_int("Auto gain knee level", i);
+                voice_say_int("Auto gain threshold level", i);
             }
             break;
 

@@ -129,7 +129,7 @@ static inline void x6100_control_nr_level_set(uint8_t level)         { x6200_con
 /* ---- AGC ---- */
 
 static inline void x6100_control_agc_hang_set(bool on)      { (void) on; }    /* TODO(port) */
-static inline void x6100_control_agc_knee_set(int8_t db)    { (void) db; }    /* TODO(port) */
+static inline void x6100_control_agc_threshold_set(uint8_t db) { (void) x6200_control_ext_set_agc_threshold(db); }
 static inline void x6100_control_agc_slope_set(uint8_t db)  { (void) db; }    /* TODO(port) */
 static inline void x6100_control_agc_time_set(uint16_t ms)  { x6200_control_agc_time_set(ms); }
 static inline void x6100_control_agc_time_slow_set(uint16_t ms) { x6200_control_agc_time_set(ms); } /* TODO(port) */

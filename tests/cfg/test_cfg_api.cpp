@@ -165,7 +165,7 @@ TEST_CASE("parameter accessors are available for the extended global params", "[
     REQUIRE(cfg.cw.decoder() != nullptr);
     REQUIRE(cfg.cw.tune() != nullptr);
     REQUIRE(cfg.agc.hang() != nullptr);
-    REQUIRE(cfg.agc.knee() != nullptr);
+    REQUIRE(cfg.agc.threshold() != nullptr);
     REQUIRE(cfg.agc.slope() != nullptr);
     REQUIRE(cfg.dsp.dnf() != nullptr);
     REQUIRE(cfg.dsp.dnf_center() != nullptr);

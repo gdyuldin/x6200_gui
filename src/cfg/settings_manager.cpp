@@ -1118,7 +1118,7 @@ std::string SettingsManager::make_default_encoder_bind() {
 
     s[CTRL_SPECTRUM_FACTOR] = static_cast<char>(ENCODER_BIND_MFK);
     s[CTRL_DNF]             = static_cast<char>(ENCODER_BIND_MFK);
-    s[CTRL_AGC_KNEE]        = static_cast<char>(ENCODER_BIND_MFK);
+    s[CTRL_AGC_THRESHOLD]   = static_cast<char>(ENCODER_BIND_MFK);
     s[CTRL_CW_FILTER_SHIFT] = static_cast<char>(ENCODER_BIND_MFK);
 
     return s;

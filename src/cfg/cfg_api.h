@@ -361,7 +361,7 @@ typedef struct {
 
 typedef struct {
     ParamInt *(*hang)(void); /* p_agc_hang */
-    ParamInt *(*knee)(void); /* p_agc_knee */
+    ParamInt *(*threshold)(void); /* p_agc_threshold */
     ParamInt *(*slope)(void); /* p_agc_slope */
 } cfg_agc_refs_t;
 
