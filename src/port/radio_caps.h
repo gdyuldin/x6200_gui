@@ -27,6 +27,8 @@ typedef struct {
     bool bf16_flow;
     bool dnf_auto;
     bool audio_mic_boost;
+    /* Low edge (dB) of the TX spectrum/waterfall levels; the span is shared. */
+    float tx_level_min;
 } radio_caps_t;
 
 const radio_caps_t *radio_caps(void);

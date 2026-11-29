@@ -291,12 +291,19 @@ void tx_info_update(float p, float s, float a) {
     switch (cur_mode) {
         case x6200_mode_lsb_dig:
         case x6200_mode_usb_dig:
+        case x6200_mode_cw:
+        case x6200_mode_cwr:
+        case x6200_mode_nfm:
             pwr  = p;
             alc  = a;
             vswr = s;
             break;
         default:
-            lpf(&pwr, p, beta, 0.0f);
+            if (pwr < p) {
+                pwr = p;
+            } else {
+                pwr += (p - pwr) * (1 - beta);
+            }
             lpf(&alc, a, beta, 0.0f);
             lpf(&vswr, s, beta, 0.0f);
     }

@@ -1088,8 +1088,8 @@ static bool radio_tick() {
             }
         }
         /* X6200: the BASE already sends a computed spectrum (uint8 bins,
-         * DC-centred). Convert to dB and hand it straight to the DSP pipeline;
-         * no FFT is run. The S-meter level comes from the flow dbm.
+         * DC-centred). Hand the raw bins straight to the DSP pipeline; no FFT
+         * is run. The S-meter level comes from the flow dbm.
          *
          * v1 carries 1024 bins, the frame centre frequency and the real span
          * directly, so the spectrum/waterfall can follow tuning without waiting
@@ -1121,13 +1121,7 @@ static bool radio_tick() {
             noise_dbm = DSP_NOISE_UNKNOWN;
         }
 
-        float bins[X6200_TELEMETRY_FLOW_V1_FFT_BINS];
-
-        for (uint16_t i = 0; i < n; i++) {
-            bins[i] = (float)samples[i] - 126.0f;
-        }
-
-        dsp_bins(bins, n, pack->flag.tx, base_freq, dbm, width_hz, noise_dbm);
+        dsp_bins(samples, n, pack->flag.tx, base_freq, dbm, width_hz, noise_dbm);
 
         switch (state) {
             case RADIO_RX:

@@ -10,6 +10,8 @@
 
 #include "cfg/cfg_api.h"
 
+#include "port/radio_caps.h"
+
 #include "common/resampler.h"
 
 #include "helpers.h"
@@ -44,10 +46,23 @@ extern "C" {
  * startup/manual values). S-meter is computed in either case. */
 #define DSP_METER_NOISE_ENABLED 1
 
-/* Levels used for the TX spectrum/waterfall/scope, matching the existing
- * S-meter scale (S4 .. S9+20). */
-#define DSP_TX_LEVEL_MIN S4
-#define DSP_TX_LEVEL_MAX S9_20
+/* Span of the TX spectrum/waterfall/scope levels. The low edge is per board in
+ * radio_caps(); this matches the X6100 S-meter scale (S4 .. S9+20). */
+#define DSP_TX_LEVEL_SPAN (S9_20 - S4)
+
+/* X6200 bins arrive 21-25 times a second; this smoothing is ~0.85 s. */
+#define BINS_LEVEL_BETA 0.95f
+
+/* Low percentile used as the display floor, and the quiet share of the bins
+ * averaged per bin for the S-noise estimate. */
+#define BINS_FLOOR_PCT 0.25f
+#define BINS_NOISE_PCT 0.30f
+
+/* The quietest-share mean sits below the true per-bin mean; tune on flat noise. */
+#define BINS_NOISE_BIAS_DB 0.0f
+
+/* Temporary: log the histogram and honest noise estimates every N frames. */
+#define BINS_NOISE_LOG_EVERY 16
 
 #define DSP_ATT_DB -15.0f
 #define DSP_PRE_DB 19.0f
@@ -72,6 +87,20 @@ static uint8_t bins_cw_zoom = 0;
 
 static float auto_min = S_MIN;
 static float auto_max = S9_40;
+
+/* X6200 auto levels estimated from the telemetry bins, used on the RX path.
+ * Only touched by dsp_bins(); reset through the atomic flag below because the
+ * bandwidth callbacks run on the main thread. */
+static float             bins_noise_level      = S_MIN;
+static float             bins_noise_passband_db = S_MIN;
+static float             bins_auto_min         = S_MIN;
+static float             bins_auto_max         = S_MIN + 48.0f;
+static uint8_t           bins_rx_settle        = 0;
+static std::atomic<bool> bins_levels_dirty{true};
+static uint32_t          bins_noise_log_count = 0;
+
+/* Raw telemetry bin (sample - 126 dB) to linear power; filled once in dsp_init(). */
+static float db_to_power[256];
 
 /* One shared FFT per direction, always at DSP_MAX_NFFT. */
 static ChunkedSpgram *spgram_rx;
@@ -198,7 +227,7 @@ static uint32_t           next_frame_sub_id = 1;
 
 static void update_noise_and_levels(float *psd_lin, uint16_t size, bool update_levels);
 static void update_s_meter(float *lin);
-static void dsp_resolve_levels(bool tx, float *out_min, float *out_max);
+static void dsp_resolve_levels(bool tx, float auto_min, float auto_max, float *out_min, float *out_max);
 static void set_spectrum_factor(uint8_t factor);
 static void on_zoom_change(Subject *subj, void *user_data);
 static void update_filters(Subject *subj, void *user_data);
@@ -313,6 +342,10 @@ class ChunkedSpgram {
 /* * */
 
 void dsp_init() {
+    for (int i = 0; i < 256; i++) {
+        db_to_power[i] = powf(10.0f, ((float)i - 126.0f) / 10.0f);
+    }
+
     spgram_rx = new ChunkedSpgram(DSP_MAX_NFFT);
     spgram_tx = new ChunkedSpgram(DSP_MAX_NFFT);
 
@@ -491,6 +524,8 @@ void dsp_reset() {
     spgram_tx->reset();
 
     reset_accumulators();
+
+    bins_levels_dirty.store(true);
 }
 
 static void process_samples(cfloat *buf_samples, uint16_t size, bool tx) {
@@ -683,7 +718,7 @@ static void deliver_frames(bool tx, uint32_t base_freq, uint8_t fft_dec, bool va
 
         if (s.cb) {
             float level_min, level_max;
-            dsp_resolve_levels(tx, &level_min, &level_max);
+            dsp_resolve_levels(tx, auto_min, auto_max, &level_min, &level_max);
             decimate_emit(s, tx, base_freq, width_hz, fft_dec, level_min, level_max);
         }
 
@@ -735,6 +770,7 @@ void dsp_samples(cfloat *buf_samples, uint16_t size, bool tx, uint32_t base_freq
 void dsp_set_bandwidth(uint8_t fft_dec, uint8_t cw_zoom) {
     bins_fft_dec = (fft_dec > 3) ? 3 : fft_dec;
     bins_cw_zoom = (cw_zoom > 3) ? 3 : cw_zoom;
+    bins_levels_dirty.store(true);
 }
 
 static bool bins_mode_is_cw(void) {
@@ -756,7 +792,7 @@ static uint32_t bins_current_width_hz(void) {
  * middle of the display instead of being stretched across it; a wider source is
  * cropped the same way.  Bins outside the source span take floor_db, the rest
  * are interpolated linearly between the two nearest source bins. */
-static void resample_span(const float *src, uint16_t n, float *out, uint16_t on,
+static void resample_span(const uint8_t *src, uint16_t n, float *out, uint16_t on,
                           uint32_t data_width, uint32_t disp_width, float floor_db) {
     const float ratio = (float)disp_width / (float)data_width;
 
@@ -771,54 +807,183 @@ static void resample_span(const float *src, uint16_t n, float *out, uint16_t on,
 
         const uint16_t i0 = (uint16_t)x;
         const uint16_t i1 = (i0 + 1 < n) ? (uint16_t)(i0 + 1) : i0;
+        const float    v0 = (float)src[i0] - 126.0f;
+        const float    v1 = (float)src[i1] - 126.0f;
 
-        out[j] = src[i0] + (src[i1] - src[i0]) * (x - (float)i0);
+        out[j] = v0 + (v1 - v0) * (x - (float)i0);
     }
 }
 
-/* X6200 flow: the BASE sends an already-computed spectrum (uint8 bins that
- * radio.c converts to dB, DC-centred order).  There is no FFT to run; map the
- * bins into the app-side display span and deliver directly.  Mirrors the
- * pre-merge X6200 path (samples[i] - 126, S-meter from the flow dbm). */
-void dsp_bins(const float *psd_db, uint16_t n, bool tx, uint32_t base_freq, int16_t dbm,
+/* X6200 RX levels from a per-frame histogram of the raw bins (256 dB levels,
+ * 1 dB resolution). The display floor is a low percentile, the S-noise estimate
+ * is the mean power of the quietest share of bins seen through the demod
+ * passband. Both are span- and bin-count-invariant. Outer bins are skipped so
+ * filter roll-off does not pull the estimates down. */
+static void bins_update_rx(const uint8_t *samples, uint16_t n, uint32_t data_width) {
+    if (n == 0) {
+        return;
+    }
+
+    if (bins_levels_dirty.exchange(false)) {
+        bins_noise_level       = S_MIN;
+        bins_noise_passband_db = S_MIN;
+        bins_auto_min          = S_MIN;
+        bins_auto_max          = S_MIN + 48.0f;
+    }
+
+    if (bins_rx_settle) {
+        bins_rx_settle--;
+        return;
+    }
+
+    const uint16_t edge = (uint16_t)(n / 20);
+    uint16_t       lo   = edge;
+    uint16_t       hi   = (uint16_t)(n - edge);
+
+    if (hi <= lo) {
+        lo = 0;
+        hi = n;
+    }
+
+    const uint32_t total = (uint32_t)(hi - lo);
+    uint32_t       hist[256] = {0};
+
+    for (uint16_t i = lo; i < hi; i++) {
+        hist[samples[i]]++;
+    }
+
+    /* Display floor: the low percentile of the bin levels. */
+    uint32_t target = (uint32_t)((float)total * BINS_FLOOR_PCT);
+
+    if (target < 1) {
+        target = 1;
+    }
+
+    uint32_t acc = 0;
+    uint8_t  floor_level = 0;
+
+    for (int l = 0; l < 256; l++) {
+        acc += hist[l];
+        if (acc >= target) {
+            floor_level = (uint8_t)l;
+            break;
+        }
+    }
+
+    lpf(&bins_noise_level, (float)floor_level - 126.0f, BINS_LEVEL_BETA, S_MIN);
+
+    if (bins_noise_level < S_MIN) {
+        bins_noise_level = S_MIN;
+    } else if (bins_noise_level > S8) {
+        bins_noise_level = S8;
+    }
+
+    bins_auto_min = bins_noise_level;
+    bins_auto_max = bins_auto_min + 48.0f;
+
+    /* S-noise: mean power of the quietest BINS_NOISE_PCT of the bins, so
+     * signals occupying the rest of the spectrum do not bias it. */
+    uint32_t noise_target = (uint32_t)((float)total * BINS_NOISE_PCT);
+
+    if (noise_target < 1) {
+        noise_target = 1;
+    }
+
+    float    low_power = 0.0f;
+    uint32_t low_count = 0;
+
+    for (int l = 0; l < 256 && low_count < noise_target; l++) {
+        uint32_t take = hist[l];
+
+        if (take == 0) {
+            continue;
+        }
+        if (low_count + take > noise_target) {
+            take = noise_target - low_count;
+        }
+        low_power += (float)take * db_to_power[l];
+        low_count += take;
+    }
+
+    const float low_db = 10.0f * log10f(LV_MAX(low_power / (float)LV_MAX(low_count, 1), 1e-20f));
+
+    /* Honest per-bin mean over the demod passband, for the temporary log only. */
+    const float bin_hz   = (data_width > 0) ? ((float)data_width / (float)n) : 1.0f;
+    const int32_t center = n / 2;
+    int32_t from = center + (int32_t)lroundf((float)filter_from / bin_hz);
+    int32_t to   = center + (int32_t)lroundf((float)filter_to / bin_hz);
+
+    from = LV_MAX(from, (int32_t)lo);
+    to   = LV_MIN(to, (int32_t)hi - 1);
+
+    if (from > to) {
+        const int32_t swap = from;
+        from = to;
+        to   = swap;
+    }
+
+    float    honest_power = 0.0f;
+    uint32_t honest_count = 0;
+
+    for (int32_t i = from; i <= to; i++) {
+        honest_power += db_to_power[samples[i]];
+        honest_count++;
+    }
+
+    const float honest_db = (honest_count > 0)
+                                ? 10.0f * log10f(LV_MAX(honest_power / (float)honest_count, 1e-20f))
+                                : low_db;
+    const float passband_bins = (float)LV_MAX(honest_count, 1);
+
+    bins_noise_passband_db = low_db + 10.0f * log10f(passband_bins) + BINS_NOISE_BIAS_DB;
+
+    if (++bins_noise_log_count >= BINS_NOISE_LOG_EVERY) {
+        bins_noise_log_count = 0;
+        LV_LOG_USER("bins noise: hist/bin %.1f honest/bin %.1f hist/pb %.1f honest/pb %.1f floor %.1f",
+                    low_db, honest_db, bins_noise_passband_db,
+                    honest_db + 10.0f * log10f(passband_bins), bins_noise_level);
+    }
+}
+
+/* X6200 flow: the BASE sends an already-computed spectrum (raw uint8 bins,
+ * DC-centred order; dB value = sample - 126). There is no FFT to run; map the
+ * bins into the app-side display span and deliver directly. Mirrors the
+ * pre-merge X6200 path, with S-meter from the flow dbm. */
+void dsp_bins(const uint8_t *samples, uint16_t n, bool tx, uint32_t base_freq, int16_t dbm,
               uint32_t width_hz, int16_t noise_dbm) {
     if (!ready || n == 0) {
         return;
     }
-
-    /* Level window ignores the outer bins, like the pre-merge path. */
-    float mn;
-    if (!tx) {
-        uint16_t lo = (n > 16) ? 8 : 0;
-        uint16_t hi = (n > 16) ? (uint16_t)(n - 8) : n;
-        mn = psd_db[lo];
-        for (uint16_t i = lo + 1; i < hi; i++) {
-            if (psd_db[i] < mn) {
-                mn = psd_db[i];
-            }
-        }
-    } else {
-        mn = -55.0f;
-    }
-    const float min = mn;
-    const float max = min + 48.0f;
 
     /* S-meter: X6200 reports the signal level directly (dBm) in the flow. The
      * v1 packet additionally reports the already-calibrated noise floor. */
     s_meter_db_raw.store((float)dbm);
     meter_update((float)dbm, cfg.ui.spectrum_beta()->get() * 0.01f);
 
-    if (noise_dbm != DSP_NOISE_UNKNOWN) {
-        meter_set_noise((float)noise_dbm);
-    }
-
-    std::lock_guard<std::mutex> lock(frame_subs_mutex);
-
     /* The display span follows the zoom, not the BASE: the BASE narrows its TX
      * span to 48 kHz (and may decimate by another factor in RX), but the screen
      * must not rescale when RX/TX changes, so the data is mapped into this. */
     const uint32_t disp_width = bins_current_width_hz();
     const uint32_t data_width = width_hz ? width_hz : disp_width;
+
+    /* Estimate before taking the lock: the histogram walk over up to 1024 bins
+     * must not run under frame_subs_mutex. TX never touches the RX estimate. */
+    if (tx) {
+        bins_rx_settle = 2;
+    } else {
+        bins_update_rx(samples, n, data_width);
+    }
+
+    if (noise_dbm != DSP_NOISE_UNKNOWN) {
+        meter_set_noise((float)noise_dbm);
+    } else if (!tx) {
+        meter_set_noise(bins_noise_passband_db);
+    }
+
+    float level_min, level_max;
+    dsp_resolve_levels(tx, bins_auto_min, bins_auto_max, &level_min, &level_max);
+
+    std::lock_guard<std::mutex> lock(frame_subs_mutex);
 
     for (size_t i = 0; i < MAX_FRAME_SUBS; i++) {
         FrameSub &s = frame_subs[i];
@@ -827,7 +992,7 @@ void dsp_bins(const float *psd_db, uint16_t n, bool tx, uint32_t base_freq, int1
         }
 
         float frame_out[s.nfft];
-        resample_span(psd_db, n, frame_out, s.nfft, data_width, disp_width, min);
+        resample_span(samples, n, frame_out, s.nfft, data_width, disp_width, level_min);
 
         const dsp_frame_t frame = {
             .psd_db    = frame_out,
@@ -836,8 +1001,8 @@ void dsp_bins(const float *psd_db, uint16_t n, bool tx, uint32_t base_freq, int1
             .base_freq = base_freq,
             .width_hz  = disp_width,
             .fft_dec   = 0,
-            .min       = min,
-            .max       = max,
+            .min       = level_min,
+            .max       = level_max,
         };
         s.cb(&frame, s.ud);
     }
@@ -861,6 +1026,7 @@ static void on_zoom_change(Subject *subj, void *user_data) {
     int32_t new_zoom = cfg.mode.zoom()->get();
 
     zoom_level_offset = log2f(new_zoom) * 3.0f;
+    bins_levels_dirty.store(true);
 
     // The base decimates in firmware but does not report fft_dec back through
     // flow_info, so the feedback path in dsp_samples() never fires and
@@ -1252,12 +1418,13 @@ void dsp_put_audio_samples(size_t nsamples, int16_t *samples) {
 }
 
 /* Resolve the min/max pair passed to the spectrum/waterfall/scope consumers.
- * Single point of level policy: TX defaults, auto levels + offset, or the
- * manual grid levels. Called once per frame from deliver_frames(). */
-static void dsp_resolve_levels(bool tx, float *out_min, float *out_max) {
+ * Single point of level policy: per-board TX levels, auto levels + offset, or
+ * the manual grid levels. Called once per frame from both delivery paths. */
+static void dsp_resolve_levels(bool tx, float auto_min, float auto_max, float *out_min, float *out_max) {
     if (tx) {
-        *out_min = DSP_TX_LEVEL_MIN;
-        *out_max = DSP_TX_LEVEL_MAX;
+        const float tx_min = radio_caps()->tx_level_min;
+        *out_min = tx_min;
+        *out_max = tx_min + DSP_TX_LEVEL_SPAN;
     } else if (cfg.ui.auto_level_enabled()->get()) {
         float offset = cfg.ui.auto_level_offset()->get();
         *out_min = auto_min - offset;
@@ -1265,5 +1432,9 @@ static void dsp_resolve_levels(bool tx, float *out_min, float *out_max) {
     } else {
         *out_min = cfg.band.grid_min()->get();
         *out_max = cfg.band.grid_max()->get();
+    }
+
+    if (*out_max <= *out_min) {
+        *out_max = *out_min + 1.0f;
     }
 }

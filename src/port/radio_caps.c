@@ -3,6 +3,7 @@
 static radio_caps_t caps = {
     .dnf_auto        = true,
     .audio_mic_boost = true,
+    .tx_level_min    = -55.0f,
 };
 
 const radio_caps_t *radio_caps(void) {

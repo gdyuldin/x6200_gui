@@ -55,12 +55,14 @@ typedef void (*audio_float_cb_t)(size_t n, float *samples);
 
 void dsp_init();
 void dsp_samples(cfloat *buf_samples, uint16_t size, bool tx, uint32_t base_freq, bool vary_freq, uint8_t fft_dec);
-/* X6200: deliver an already-computed spectrum (dB bins) to the frame subscribers.
+/* X6200: deliver an already-computed spectrum to the frame subscribers.
+ * `samples` are the raw telemetry bins (uint8, DC-centred; the dB value of a bin
+ * is `sample - 126`), OEM 512 / v1 1024 of them.
  * `width_hz` is the span the bins actually cover (0 = the app-side bandwidth).
  * The output is always mapped to the app-side display span, so a narrower TX
  * span is shown at its true width instead of stretched across the display.
  * `noise_dbm` (DSP_NOISE_UNKNOWN = no reading) drives the noise floor directly. */
-void dsp_bins(const float *psd_db, uint16_t n, bool tx, uint32_t base_freq, int16_t dbm,
+void dsp_bins(const uint8_t *samples, uint16_t n, bool tx, uint32_t base_freq, int16_t dbm,
               uint32_t width_hz, int16_t noise_dbm);
 /* X6200: set the real span (fft_dec 0..3 = 384/192/96/48 kHz, halved per cw_zoom). */
 void dsp_set_bandwidth(uint8_t fft_dec, uint8_t cw_zoom);
