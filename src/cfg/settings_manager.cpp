@@ -1,7 +1,9 @@
 #include "settings_manager.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
+#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 
@@ -523,19 +525,26 @@ int32_t SettingsManager::clamp_to_valid_hw_freq(int32_t freq) const {
         return freq;
     }
 
-    // Boundaries of every hardware-usable frequency range.
-    const int32_t bounds[] = {
-        HF_MIN_FREQ,                // HF lower limit
-        HF_MAX_FREQ,                // HF upper limit
-        p_transverter_0_from.get(), // transverter 0 [from, to]
-        p_transverter_0_to.get(),
-        p_transverter_1_from.get(), // transverter 1 [from, to]
-        p_transverter_1_to.get(),
-    };
+    // Boundaries of every hardware-usable frequency range. The native VHF pair
+    // comes before the transverters so a frequency halfway between them (e.g.
+    // 140 MHz between 136 and 144) clamps to the VHF edge, not the transverter.
+    std::array<int32_t, 8> bounds{};
+    size_t                 count = 0;
+    bounds[count++]              = HF_MIN_FREQ; // HF lower limit
+    bounds[count++]              = HF_MAX_FREQ; // HF upper limit
+    if (native_vhf_range_enabled()) {
+        bounds[count++] = native_vhf_min_hz_;
+        bounds[count++] = native_vhf_max_hz_;
+    }
+    bounds[count++] = p_transverter_0_from.get(); // transverter 0 [from, to]
+    bounds[count++] = p_transverter_0_to.get();
+    bounds[count++] = p_transverter_1_from.get(); // transverter 1 [from, to]
+    bounds[count++] = p_transverter_1_to.get();
 
     int32_t nearest = bounds[0];
     int64_t best = freq > bounds[0] ? static_cast<int64_t>(freq) - bounds[0] : static_cast<int64_t>(bounds[0]) - freq;
-    for (const int32_t b : bounds) {
+    for (size_t i = 0; i < count; i++) {
+        const int32_t b = bounds[i];
         const int64_t d = freq > b ? static_cast<int64_t>(freq) - b : static_cast<int64_t>(b) - freq;
         if (d < best) {
             best    = d;
@@ -603,7 +612,7 @@ int32_t SettingsManager::filter_high_validate(int32_t v) {
             return clip(v, 50, max_high);
         }
         case MODE_GROUP_WFM:
-            return 45000;
+            return 90000;
         case MODE_GROUP_FM: {
             static const int32_t allowed[] = {3500, 5000, 7500};
             for (const int32_t a : allowed) {

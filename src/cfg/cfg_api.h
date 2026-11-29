@@ -148,9 +148,13 @@ void cfg_api_init(void (*on_db_error)(const char *));
 // [from, to] range contains freq, or 0 when none covers it.
 int32_t cfg_transverter_shift_for(int32_t freq);
 
-// True when freq is usable by the hardware: HF 0.5-55 MHz or inside any
-// transverter range.
+// True when freq is usable by the hardware: HF 0.5-55 MHz, the native VHF
+// range when configured, or inside any transverter range.
 bool cfg_is_valid_hw_freq(int32_t freq);
+
+// Add the board's native RX-only VHF range (0, 0 disables it). Must be called
+// before cfg_init() so DB-restored frequencies are not clamped on load.
+void cfg_set_native_vhf_range(int32_t min_hz, int32_t max_hz);
 
 // Persist all pending deferred writes immediately.
 void cfg_api_flush_all(void);

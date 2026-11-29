@@ -31,6 +31,7 @@ void make_card(int version, bool js8_rows) {
         "CREATE TABLE params(name TEXT PRIMARY KEY ON CONFLICT REPLACE, val INTEGER);"
         "CREATE TABLE band_params(bands_id INTEGER, name TEXT, val INTEGER, UNIQUE(bands_id, name) ON CONFLICT REPLACE);"
         "CREATE TABLE atu(freq INTEGER);"
+        "CREATE TABLE bands(id INTEGER PRIMARY KEY, name TEXT, start_freq INTEGER, stop_freq INTEGER, type INTEGER);"
         "CREATE TABLE digital_modes(id INTEGER PRIMARY KEY AUTOINCREMENT, label varchar(64) NOT NULL,"
         " freq INTEGER NOT NULL, mode INTEGER NOT NULL DEFAULT 3, type INTEGER NOT NULL,"
         " CONSTRAINT freq_type_uniq UNIQUE(freq, type));";
@@ -119,6 +120,30 @@ TEST_CASE("every card gets R1CBU 1.0's settings conversion exactly once", "[js8]
         CHECK(value("SELECT id FROM version") == latest);
         CHECK(value("SELECT COUNT(*) FROM digital_modes WHERE type IN (2, 3)") == 13);
     }
+    sqlite3_close(g_db);
+    g_db = nullptr;
+}
+
+TEST_CASE("migration 7 adds the broadcast/Air bands and keeps user values", "[js8][db][broadcast]") {
+    // A pre-7 card: the bands exist but are inactive (type 0) and the user has
+    // tuned 112 to a custom frequency.
+    make_card(6, false);
+    exec("INSERT INTO bands(id, name, start_freq, stop_freq, type) VALUES "
+         "(112, 'Broadcast FM', 88000000, 108000000, 0), "
+         "(113, 'Air', 108000000, 136000000, 0);"
+         "INSERT INTO band_params VALUES(112, 'vfoa_freq', 95000000);");
+
+    start_ours();
+
+    CHECK(value("SELECT type FROM bands WHERE id = 112") == 1);
+    CHECK(value("SELECT type FROM bands WHERE id = 113") == 1);
+    // The user's 112 frequency survives: OR IGNORE does not overwrite it.
+    CHECK(value("SELECT val FROM band_params WHERE bands_id = 112 AND name = 'vfoa_freq'") == 95000000);
+    // Missing defaults are added (WFM for 112, AM for 113).
+    CHECK(value("SELECT val FROM band_params WHERE bands_id = 112 AND name = 'vfoa_mode'") == 9);
+    CHECK(value("SELECT val FROM band_params WHERE bands_id = 113 AND name = 'vfoa_freq'") == 108000000);
+    CHECK(value("SELECT val FROM band_params WHERE bands_id = 113 AND name = 'vfoa_mode'") == 6);
+
     sqlite3_close(g_db);
     g_db = nullptr;
 }

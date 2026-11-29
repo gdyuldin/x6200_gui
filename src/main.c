@@ -17,6 +17,7 @@
 #include "globals.h"
 #include "cfg/cfg_api.h"
 #include "cfg/db.h"
+#include "port/radio_caps.h"
 
 #include "diag_log.h"
 #include "main.h"
@@ -149,6 +150,8 @@ int main(void) {
     vol->right[VOL_STATE_SELECT] = KEY_VOL_RIGHT_SELECT;
     vol->state = VOL_STATE_EDIT;
 
+    const radio_caps_t *caps = radio_caps();
+    cfg_set_native_vhf_range(caps->native_vhf_min_hz, caps->native_vhf_max_hz);
     cfg_init();
     sstv_resources_init();
     audio_set_play_vol(param_f_get(cfg.audio.play_gain_db()));

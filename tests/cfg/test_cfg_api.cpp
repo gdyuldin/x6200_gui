@@ -284,3 +284,21 @@ TEST_CASE("cfg.cur.fg_freq() mirrors the active VFO and writes back through reve
     REQUIRE(cparam_i_get(cfg.cur.fg_freq()) == 7'400'000);
     REQUIRE(param_i_get(cfg.band.vfoa_freq()) == 7'400'000);
 }
+
+TEST_CASE("cfg_set_native_vhf_range feeds cfg_is_valid_hw_freq", "[cfg_api][vhf]") {
+    TestDbGuard db;
+    prime_band(db.db, 5);
+    cfg_api_init(nullptr);
+
+    cfg_set_native_vhf_range(0, 0);
+    REQUIRE_FALSE(cfg_is_valid_hw_freq(88'000'000));
+
+    cfg_set_native_vhf_range(88'000'000, 136'000'000);
+    REQUIRE(cfg_is_valid_hw_freq(88'000'000));
+    REQUIRE(cfg_is_valid_hw_freq(108'000'000));
+    REQUIRE(cfg_is_valid_hw_freq(136'000'000));
+    REQUIRE_FALSE(cfg_is_valid_hw_freq(87'999'999));
+    REQUIRE_FALSE(cfg_is_valid_hw_freq(136'000'001));
+
+    cfg_set_native_vhf_range(0, 0);
+}

@@ -665,12 +665,23 @@ class SettingsManager {
         if (freq >= HF_MIN_FREQ && freq <= HF_MAX_FREQ) {
             return true;
         }
+        if (native_vhf_range_enabled() && freq >= native_vhf_min_hz_ && freq <= native_vhf_max_hz_) {
+            return true;
+        }
         return transverter_shift_for(freq) != 0;
     }
 
+    // Add the board's native RX-only VHF range (e.g. 88-136 MHz). `0, 0`
+    // disables it and keeps the plain HF + transverter behaviour.
+    void set_native_vhf_range(int32_t min_hz, int32_t max_hz) {
+        native_vhf_min_hz_ = min_hz;
+        native_vhf_max_hz_ = max_hz;
+    }
+
     // If `freq` is hardware-usable, return it unchanged. Otherwise clamp to the
-    // nearest boundary of any hardware-usable frequency range (HF 0.5-55 MHz or
-    // the configured transverter [from, to] ranges).
+    // nearest boundary of any hardware-usable frequency range (HF 0.5-55 MHz,
+    // the native VHF range when configured, or the transverter [from, to]
+    // ranges).
     int32_t clamp_to_valid_hw_freq(int32_t freq) const;
 
   private:
@@ -842,6 +853,12 @@ class SettingsManager {
     // -- Member data --
     int band_id_ = 0;
     int mode_group_id_ = 0;
+
+    // Native RX-only VHF range; both 0 keeps the plain HF + transverter set.
+    int32_t native_vhf_min_hz_ = 0;
+    int32_t native_vhf_max_hz_ = 0;
+
+    bool native_vhf_range_enabled() const { return native_vhf_min_hz_ > 0 && native_vhf_max_hz_ >= native_vhf_min_hz_; }
 
     // Re-entrancy guard for switch_band: prevents the p_band_id observer (which
     // fires from inside switch_band's p_band_id.set) from running a nested

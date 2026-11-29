@@ -9,6 +9,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -29,6 +30,9 @@ typedef struct {
     bool audio_mic_boost;
     /* Low edge (dB) of the TX spectrum/waterfall levels; the span is shared. */
     float tx_level_min;
+    /* Native RX-only VHF range (0 = the board has none). */
+    int32_t native_vhf_min_hz;
+    int32_t native_vhf_max_hz;
 } radio_caps_t;
 
 const radio_caps_t *radio_caps(void);

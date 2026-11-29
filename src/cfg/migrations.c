@@ -188,6 +188,38 @@ static int _6_fix_ft2_frequencies() {
     return 0;
 }
 
+/* Broadcast FM (112: 88-108 MHz, WFM) and Air (113: 108-136 MHz, AM) bands
+   were added to the seed CSVs; an already-existing xparam.db never sees them.
+   Insert the rows if missing, force type = 1 (the band lookups only see type 1)
+   and add the VFO defaults only where the user has none (OR IGNORE). */
+static int _7_add_broadcast_bands() {
+    sqlite3 *db = cfg_db_get();
+    int      rc;
+    char    *query;
+    rc = asprintf(&query, "CREATE TABLE IF NOT EXISTS bands("
+                          "id INTEGER PRIMARY KEY, name TEXT, start_freq INTEGER, stop_freq INTEGER, type INTEGER);"
+                          "CREATE TABLE IF NOT EXISTS band_params("
+                          "bands_id INTEGER, name TEXT, val INTEGER, UNIQUE(bands_id, name) ON CONFLICT REPLACE);"
+                          "INSERT OR IGNORE INTO bands(id, name, start_freq, stop_freq, type) VALUES "
+                          "(112, 'Broadcast FM', 88000000, 108000000, 1), "
+                          "(113, 'Air', 108000000, 136000000, 1);"
+                          "UPDATE bands SET type = 1 WHERE id IN (112, 113);"
+                          "INSERT OR IGNORE INTO band_params(bands_id, name, val) VALUES "
+                          "(112, 'vfoa_freq', 88000000), (112, 'vfoa_mode', 9), "
+                          "(113, 'vfoa_freq', 108000000), (113, 'vfoa_mode', 6);");
+    if (rc == -1) {
+        printf("Cannot allocate SQL query\n");
+        return 1;
+    }
+    rc = sqlite3_exec(db, query, NULL, NULL, NULL);
+    free(query);
+    if (rc != SQLITE_OK) {
+        printf("Cannot add broadcast bands: %s\n", sqlite3_errmsg(db));
+        return 1;
+    }
+    return 0;
+}
+
 /* Migrations array */
 static int (*migrations[])() = {
     _0_init_migrations,
@@ -197,6 +229,7 @@ static int (*migrations[])() = {
     _4_convert_scaled_params_to_real,
     _5_add_ft2_frequencies,
     _6_fix_ft2_frequencies,
+    _7_add_broadcast_bands,
 };
 
 int migrations_apply(void) {

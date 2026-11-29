@@ -180,6 +180,10 @@ bool cfg_is_valid_hw_freq(int32_t freq) {
     return cfg_sm.is_valid_hw_freq(freq);
 }
 
+void cfg_set_native_vhf_range(int32_t min_hz, int32_t max_hz) {
+    cfg_sm.set_native_vhf_range(min_hz, max_hz);
+}
+
 void cfg_api_flush_all(void) {
     cfg_sm.flush_all();
 }

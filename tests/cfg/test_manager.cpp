@@ -1319,6 +1319,79 @@ TEST_CASE("init_load clamps frequency outside HW ranges to nearest boundary", "[
     REQUIRE(mgr.cp_fg_freq.get() == 55'000'000);
 }
 
+TEST_CASE("native VHF range extends HW-valid frequencies", "[manager][vhf]") {
+    TestDbGuard db;
+
+    SettingsManager mgr;
+    store_save<int32_t>(StorageType::GLOBAL, 0, "band_id", 5);
+    mgr.init_load();
+
+    // Disabled by default: only HF and the transverters are valid.
+    REQUIRE(mgr.is_valid_hw_freq(55'000'000));
+    REQUIRE_FALSE(mgr.is_valid_hw_freq(55'100'000));
+    REQUIRE_FALSE(mgr.is_valid_hw_freq(88'000'000));
+
+    mgr.set_native_vhf_range(88'000'000, 136'000'000);
+    REQUIRE(mgr.is_valid_hw_freq(88'000'000));
+    REQUIRE(mgr.is_valid_hw_freq(108'000'000));
+    REQUIRE(mgr.is_valid_hw_freq(136'000'000));
+    REQUIRE_FALSE(mgr.is_valid_hw_freq(87'999'999));
+    REQUIRE_FALSE(mgr.is_valid_hw_freq(136'000'001));
+    // HF is unaffected by the added range.
+    REQUIRE(mgr.is_valid_hw_freq(55'000'000));
+    REQUIRE_FALSE(mgr.is_valid_hw_freq(55'100'000));
+}
+
+TEST_CASE("native VHF range adds clamp boundaries", "[manager][vhf]") {
+    TestDbGuard db;
+
+    SettingsManager mgr;
+    store_save<int32_t>(StorageType::GLOBAL, 0, "band_id", 5);
+    mgr.init_load();
+    mgr.set_native_vhf_range(88'000'000, 136'000'000);
+
+    REQUIRE(mgr.clamp_to_valid_hw_freq(80'000'000) == 88'000'000);
+    // 140 MHz sits between 136 (VHF) and 144 (transverter 0); the VHF edge wins.
+    REQUIRE(mgr.clamp_to_valid_hw_freq(140'000'000) == 136'000'000);
+    REQUIRE(mgr.clamp_to_valid_hw_freq(100'000'000) == 100'000'000);
+}
+
+TEST_CASE("fg_freq_set keeps a native VHF frequency", "[manager][vhf]") {
+    TestDbGuard db;
+    insert_band(db.db, 112, 88'000'000, 108'000'000);
+
+    SettingsManager mgr;
+    mgr.set_native_vhf_range(88'000'000, 136'000'000);
+    fresh_manager(mgr, db, 112);
+
+    mgr.cp_fg_freq.set(88'100'000);
+    REQUIRE(mgr.p_band_vfoa_freq.get() == 88'100'000);
+    REQUIRE(mgr.cp_fg_freq.get() == 88'100'000);
+}
+
+TEST_CASE("tuning into 88-136 MHz switches to Broadcast FM / Air", "[manager][vhf]") {
+    TestDbGuard db;
+    insert_band(db.db, 5, 7'000'000, 7'200'000);
+    insert_band(db.db, 112, 88'000'000, 108'000'000);
+    insert_band(db.db, 113, 108'000'000, 136'000'000);
+    REQUIRE(store_save<int32_t>(StorageType::BAND, 112, "vfoa_mode", x6100_mode_wfm) == SUCCESS);
+    REQUIRE(store_save<int32_t>(StorageType::BAND, 113, "vfoa_mode", x6100_mode_am) == SUCCESS);
+
+    SettingsManager mgr;
+    mgr.set_native_vhf_range(88'000'000, 136'000'000);
+    fresh_manager(mgr, db, 5);
+
+    // 108.000000 is the shared edge; the SQL picks Air (113, higher id).
+    mgr.p_band_vfoa_freq.set(108'000'000);
+    REQUIRE(mgr.current_band_id() == 113);
+    REQUIRE(mgr.p_band_vfoa_mode.get() == x6100_mode_am);
+
+    // 107.900000 is Broadcast FM (112, WFM).
+    mgr.p_band_vfoa_freq.set(107'900'000);
+    REQUIRE(mgr.current_band_id() == 112);
+    REQUIRE(mgr.p_band_vfoa_mode.get() == x6100_mode_wfm);
+}
+
 namespace {
 
 struct NotifyCounter {
