@@ -458,6 +458,8 @@ void spectrum_data(const float *data_buf, uint16_t size, bool tx, uint32_t base_
         shift_peaks(df);
     }
 
+    bool tx_change = spectrum_tx != tx;
+
     spectrum_tx  = tx;
     spectrum_min = min;
     spectrum_max = max;
@@ -502,7 +504,16 @@ void spectrum_data(const float *data_buf, uint16_t size, bool tx, uint32_t base_
         spectrum_pan_prev_freq = base_lo_freq;
     }
 
-    lpf_block(spectrum_smoothed, data_buf, param_i_get(cfg.ui.spectrum_beta()) * 0.01f, SPECTRUM_NFFT);
+    if (tx_change) {
+        memcpy(spectrum_smoothed, data_buf, SPECTRUM_NFFT * sizeof(float));
+        for (size_t i = 0; i < SPECTRUM_NFFT; i++) {
+            spectrum_peak[i].val = spectrum_smoothed[i];
+            spectrum_peak[i].time = now;
+        }
+
+    } else {
+        lpf_block(spectrum_smoothed, data_buf, param_i_get(cfg.ui.spectrum_beta()) * 0.01f, SPECTRUM_NFFT);
+    }
 
     const bool  peak_enabled = __atomic_load_n(&s_peak_enabled, __ATOMIC_ACQUIRE);
     const int   peak_hold    = __atomic_load_n(&s_peak_hold, __ATOMIC_ACQUIRE);
