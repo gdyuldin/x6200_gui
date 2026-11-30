@@ -1158,27 +1158,31 @@ static void spectrum_key_cb(lv_event_t * e) {
             dialog_construct(dialog_settings, obj);
             break;
 
+        /* On the filter (DFL) page both rings edit the filter directly: the
+         * outer ring the low edge / CW shift, the inner ring the high edge /
+         * CW width. Elsewhere the outer ring keeps its MFK behaviour and the
+         * inner ring stays with the focused list. */
         case LV_KEY_LEFT:
+        case LV_KEY_RIGHT:
+            if (buttons_filter_page_active()) {
+                mfk_filter_ring_update(false, key == LV_KEY_RIGHT ? +1 : -1);
+                break;
+            }
             switch (mfk_state) {
                 case MFK_STATE_EDIT:
-                    mfk_update(-1);
+                    mfk_update(key == LV_KEY_RIGHT ? +1 : -1);
                     break;
 
                 case MFK_STATE_SELECT:
-                    mfk_change_ctrl(-1);
+                    mfk_change_ctrl(key == LV_KEY_RIGHT ? +1 : -1);
                     break;
             }
             break;
 
-        case LV_KEY_RIGHT:
-            switch (mfk_state) {
-                case MFK_STATE_EDIT:
-                    mfk_update(+1);
-                    break;
-
-                case MFK_STATE_SELECT:
-                    mfk_change_ctrl(+1);
-                    break;
+        case LV_KEY_UP:
+        case LV_KEY_DOWN:
+            if (buttons_filter_page_active()) {
+                mfk_filter_ring_update(true, key == LV_KEY_UP ? +1 : -1);
             }
             break;
 

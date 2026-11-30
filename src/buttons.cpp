@@ -490,10 +490,43 @@ static buttons_page_t page_dfn_3 = {
     {&btn_dfn_p3, &btn_nr, &btn_nr_level}
 };
 
-/* DFL pages */
+/* DFL page (filter). The two visible rows follow the mode: non-CW shows the
+ * low/high edges, CW shows the shift/width pair. The remaining slots stay NULL
+ * so only the two settings that apply are shown. */
 static buttons_page_t page_dfl_1 = {
-    {&btn_flt_low, &btn_flt_high, &btn_flt_bw, &btn_flt_shift}
+    {&btn_flt_low, &btn_flt_high, NULL, NULL, NULL}
 };
+
+static bool dfl_filter_is_cw() {
+    x6100_mode_t mode = (x6100_mode_t) cfg.cur.mode()->get();
+    return (mode == x6100_mode_cw) || (mode == x6100_mode_cwr);
+}
+
+static void page_dfl_sync() {
+    if (dfl_filter_is_cw()) {
+        page_dfl_1.items[0] = &btn_flt_shift;
+        page_dfl_1.items[1] = &btn_flt_bw;
+    } else {
+        page_dfl_1.items[0] = &btn_flt_low;
+        page_dfl_1.items[1] = &btn_flt_high;
+    }
+    page_dfl_1.items[2] = NULL;
+    page_dfl_1.items[3] = NULL;
+    page_dfl_1.items[4] = NULL;
+}
+
+static void dfl_mode_change_cb(Subject *subj, void *user_data) {
+    (void)subj;
+    (void)user_data;
+    page_dfl_sync();
+    if (cur_page == &page_dfl_1) {
+        buttons_load_page(&page_dfl_1);
+    }
+}
+
+bool buttons_filter_page_active(void) {
+    return cur_page == &page_dfl_1;
+}
 
 /* App pages */
 static button_data_t btn_app_p1 = make_page_btn("(APP 1:5)", "Application|page 1");
@@ -602,6 +635,8 @@ static struct {
 
 void buttons_init(lv_obj_t *parent) {
 
+    page_dfl_sync();
+
     if (x6100_control_get_base_ver().rev < 3) {
         // Hide DNF auto button
         page_dfn_1.items[4] = NULL;
@@ -681,6 +716,7 @@ void buttons_init(lv_obj_t *parent) {
     }
 
     cfg.encoder.bind()->subscribe_delayed_and_notify(encoder_binds_change_cb);
+    cfg.cur.mode()->subscribe_delayed_and_notify(dfl_mode_change_cb);
 }
 
 void buttons_refresh(button_data_t *data) {
@@ -875,6 +911,9 @@ void buttons_load_page_group(buttons_group_t group) {
     }
     if (group_size <= 0) {
         return;
+    }
+    if (group == buttons_group_dfl) {
+        page_dfl_sync();
     }
     for (size_t i = 0; i < group_size; i++) {
         if ((group[i] == cur_page) && (cur_page->items[0]->next)) {

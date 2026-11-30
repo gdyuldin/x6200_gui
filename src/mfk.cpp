@@ -17,6 +17,7 @@
 #include "dsp.h"
 #include "controls.h"
 #include "display.h"
+#include "cfg/cfg_api.h"
 
 
 extern "C" {
@@ -72,4 +73,23 @@ void mfk_set_ctrl(cfg_ctrl_t ctrl) {
     knobs_set_mfk_param(mfk_ctrl);
     control_name_say(ctrl);
     mfk_update(0);
+}
+
+void mfk_filter_ring_update(bool inner, int16_t diff) {
+    x6100_mode_t mode = (x6100_mode_t) cfg.cur.mode()->get();
+    bool is_cw = (mode == x6100_mode_cw) || (mode == x6100_mode_cwr);
+
+    cfg_ctrl_t ctrl;
+    if (is_cw) {
+        ctrl = inner ? CTRL_FILTER_BW : CTRL_CW_FILTER_SHIFT;
+    } else {
+        ctrl = inner ? CTRL_FILTER_HIGH : CTRL_FILTER_LOW;
+    }
+
+    std::string msg(64, '\0');
+    controls_encoder_update(ctrl, diff, msg);
+
+    if (!knobs_visible()) {
+        msg_update_text_fmt("#%3X %s", 0xFFFFFF, msg.c_str());
+    }
 }

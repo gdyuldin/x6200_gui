@@ -90,6 +90,7 @@ void            button_prev_page_cb(button_data_t *data);
 void            buttons_press(uint8_t n, bool hold);
 void            buttons_load_page_group(buttons_group_t group);
 buttons_page_t *buttons_get_cur_page();
+bool            buttons_filter_page_active(void);
 
 #ifdef __cplusplus
 }

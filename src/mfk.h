@@ -31,6 +31,8 @@ void mfk_update(int16_t diff);
 void mfk_change_ctrl(int16_t dir);
 void mfk_set_ctrl(cfg_ctrl_t mode);
 
+void mfk_filter_ring_update(bool inner, int16_t diff);
+
 #ifdef __cplusplus
 }
 #endif
