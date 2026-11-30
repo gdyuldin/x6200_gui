@@ -261,6 +261,8 @@ on two DRM planes (anything over the spectrum must be its child).
 ```files
 src/spectrum.c
 src/spectrum.h
+src/spectrum_geometry.cpp
+src/spectrum_geometry.h
 src/waterfall.c
 src/waterfall.h
 src/freq_info.cpp

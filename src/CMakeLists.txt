@@ -22,7 +22,7 @@ target_sources(${PROJECT_NAME} PUBLIC
     port/radio_caps.c
     main.c main_screen.c
     channels.c dialog_channels.c broadcast_db.c broadcast_overlay.c cJSON.c
-    styles.c spectrum.c radio.c dsp.cpp util.cpp
+    styles.c spectrum.c spectrum_geometry.cpp radio.c dsp.cpp util.cpp
     band_bar.c band_plan.c itu_region.c
     app_ports.cpp
     waterfall.c rotary.cpp keyboard.c kbd_rollover.c encoder.c

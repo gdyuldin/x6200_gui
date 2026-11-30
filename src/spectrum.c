@@ -18,6 +18,7 @@
 #include "recorder.h"
 #include "rtty.h"
 #include "scheduler.h"
+#include "spectrum_geometry.h"
 #include "styles.h"
 #include "util.h"
 
@@ -1180,9 +1181,19 @@ static void spectrum_render_rotated(uint32_t *buf, int stride) {
     spectrum_draw_polyline(buf, stride, min, max, offset, false, s_main_color);
 }
 
+/* The centre the spectrum is drawn around: the tuning frequency, i.e. where
+ * the BASE's baseband zero sits (the BASE sends the bins already shifted to
+ * it), plus the RIT. The frame's own base frequency is only how the trace is
+ * panned to follow tuning, not the display centre. */
+static int32_t spectrum_center_hz(void) {
+    return fg_freq - if_shift + rit;
+}
+
 /* Called from the main loop (between lv_timer_handler() and drm_flip()) when the
  * direct-render path is enabled. Returns true if a frame was produced. */
 bool spectrum_process(void) {
+    spectrum_geometry_publish(spectrum_center_hz(), (uint32_t)width_hz);
+
     bool data = __atomic_exchange_n(&s_data_ready, 0, __ATOMIC_ACQUIRE);
     bool cond = __atomic_exchange_n(&s_cond_dirty, 0, __ATOMIC_ACQUIRE);
     if (!data && !cond) {

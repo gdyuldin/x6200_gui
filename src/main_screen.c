@@ -20,6 +20,7 @@
 #include "msg.h"
 #include "msg_tiny.h"
 #include "dsp.h"
+#include "spectrum_geometry.h"
 #include "clock.h"
 #include "cw_tune_ui.h"
 #include "meter.h"
@@ -131,8 +132,8 @@ static void keypad_vm(const event_keypad_t *kp);
 
 static void on_fg_freq_change(Subject *subj, void *user_data);
 static void update_freq_boundaries(Subject *subj, void *user_data);
+static void on_spectrum_geometry_changed(void);
 static void on_band_plan_change(Subject *subj, void *user_data);
-static void update_zoom_on_if_shift_change(Subject *subj, void *user_data);
 
 static void apply_main_layout(void);
 static void on_spectrum_height_change(Subject *subj, void *user_data);
@@ -1381,8 +1382,7 @@ lv_obj_t * main_screen(lv_obj_t *overlay_scr) {
     subject_subscribe_delayed((Subject*)cfg.band.if_shift(), update_freq_boundaries, NULL);
     subject_subscribe_delayed_and_notify((Subject*)cfg.mode.zoom(), update_freq_boundaries, NULL);
 
-    subject_subscribe_delayed((Subject*)cfg.band.if_shift(), update_zoom_on_if_shift_change, NULL);
-    subject_subscribe_delayed((Subject*)cfg.mode.zoom(), update_zoom_on_if_shift_change, NULL);
+    spectrum_geometry_subscribe(on_spectrum_geometry_changed);
 
     subject_subscribe_delayed_and_notify((Subject*)cfg.ui.spectrum_height(), on_spectrum_height_change, NULL);
     subject_subscribe_delayed((Subject*)cfg.ui.spectrum_3d(), on_spectrum_height_change, NULL);
@@ -1462,36 +1462,40 @@ static void on_fg_freq_change(Subject *subj, void *user_data) {
 }
 
 static void update_freq_boundaries(Subject *subj, void *user_data) {
-    int32_t f = subject_i_get(radio_fg_freq_subj) - param_i_get(cfg.band.if_shift());
-    /* the spectrum is centred with the RIT too (spectrum_compute_offset) */
-    int32_t f_spec = f + param_i_get(cfg.rit());
+    (void)subj;
+    (void)user_data;
+
+    int32_t fg       = subject_i_get(radio_fg_freq_subj);
+    int32_t if_shift = param_i_get(cfg.band.if_shift());
+    int32_t rit      = param_i_get(cfg.rit());
+    int32_t zoom     = param_i_get(cfg.mode.zoom());
+
+    /* The geometry published by the spectrum is the frame actually drawn, so
+     * the corner labels and the band bar follow it exactly. Before the first
+     * frame, fall back to the selected zoom. */
+    spectrum_geometry_t geometry = spectrum_geometry_get();
+    if (geometry.span_hz <= 0) {
+        geometry.center_hz = fg - if_shift + rit;
+        geometry.span_hz   = (int32_t)(FFT_FULL_WIDTH_HZ / (uint32_t)(zoom > 0 ? zoom : 1));
+    }
+
+    int32_t lo = geometry.center_hz - geometry.span_hz / 2;
+    int32_t hi = geometry.center_hz + geometry.span_hz / 2;
 
     uint16_t mhz, khz, hz;
 
-    int32_t zoom = param_i_get(cfg.mode.zoom());
-    uint32_t half_width = 50000 / zoom;
-
-    split_freq(f - half_width, &mhz, &khz, &hz);
+    split_freq(lo, &mhz, &khz, &hz);
     lv_label_set_text_fmt(freq_bounds[0], "%i.%03i", mhz, khz);
 
-    split_freq(f + half_width, &mhz, &khz, &hz);
+    split_freq(hi, &mhz, &khz, &hz);
     lv_label_set_text_fmt(freq_bounds[1], "%i.%03i", mhz, khz);
-    band_bar_set_range(f_spec - (int32_t)half_width, f_spec + (int32_t)half_width);
-    band_bar_set_dial(subject_i_get(radio_fg_freq_subj));
+
+    band_bar_set_range(lo, hi);
+    band_bar_set_dial(fg);
 }
 
-static void update_zoom_on_if_shift_change(Subject *subj, void *user_data) {
-    int32_t half_width = 40000;
-    int32_t new_if_shift = param_i_get(cfg.band.if_shift());
-    uint32_t zoom = param_i_get(cfg.mode.zoom());
-    uint32_t new_zoom = zoom;
-    while ((abs(new_if_shift) * new_zoom / half_width) && (new_zoom > 1))
-    {
-        new_zoom >>= 1;
-    }
-    if (new_zoom != zoom) {
-        param_i_set(cfg.mode.zoom(), new_zoom);
-    }
+static void on_spectrum_geometry_changed(void) {
+    update_freq_boundaries(NULL, NULL);
 }
 
 

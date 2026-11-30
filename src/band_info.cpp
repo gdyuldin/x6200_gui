@@ -17,6 +17,8 @@ extern "C" {
     #include "lvgl/lvgl.h"
 }
 
+#include "spectrum_geometry.h"
+
 // C++ headers
 #include "cfg/cfg_api.h"
 #include "cfg/db.h"
@@ -30,25 +32,18 @@ extern "C" {
 
 static lv_obj_t    *obj;
 
-static int32_t      width_hz         = 100000;
-static uint64_t     freq;
 static lv_anim_t    fade;
 static bool         fade_run = false;
-static uint8_t      zoom     = 1;
-static int32_t      if_shift = 0;
 
 static lv_timer_t *timer = NULL;
 
 static std::vector<BandInfo> bands;
-static Subscription  zoom_sub;
 static Subscription  freq_sub;
-static Subscription  if_shift_sub;
 static Subscription  view_3d_sub;
 
-static void on_zoom_changed(Subject *subj, void *user_data);
 static void on_freq_changed(Subject *subj, void *user_data);
-static void on_if_shift_changed(Subject *subj, void *user_data);
 static void on_view_3d_changed(Subject *subj, void *user_data);
+static void on_geometry_changed(void);
 
 static void band_info_timer(lv_timer_t *t) {
     lv_anim_set_values(&fade, lv_obj_get_style_opa(obj, 0), LV_OPA_TRANSP);
@@ -61,11 +56,11 @@ static void band_info_draw_cb(lv_event_t *e) {
     lv_obj_t       *obj      = lv_event_get_target(e);
     lv_draw_ctx_t  *draw_ctx = lv_event_get_draw_ctx(e);
 
-    if (bands.empty()) {
+    const spectrum_geometry_t geometry = spectrum_geometry_get();
+
+    if (bands.empty() || geometry.span_hz <= 0) {
         return;
     }
-
-    uint8_t current_zoom = zoom;
 
     lv_coord_t x1 = obj->coords.x1;
     lv_coord_t y1 = obj->coords.y1;
@@ -78,11 +73,8 @@ static void band_info_draw_cb(lv_event_t *e) {
 
         lv_border_side_t border_side = LV_BORDER_SIDE_NONE;
 
-        int32_t start = (int64_t)(band.start_freq - freq + if_shift) * w / width_hz * current_zoom;
-        int32_t stop  = (int64_t)(band.stop_freq - freq + if_shift) * w / width_hz * current_zoom;
-
-        start += w / 2;
-        stop += w / 2;
+        int32_t start = spectrum_geometry_freq_to_x(&geometry, band.start_freq, w);
+        int32_t stop  = spectrum_geometry_freq_to_x(&geometry, band.stop_freq, w);
 
         if (start < 0) {
             start = 0;
@@ -169,17 +161,15 @@ extern "C" lv_obj_t *band_info_init(lv_obj_t *parent) {
     lv_anim_set_exec_cb(&fade, fade_anim);
     lv_anim_set_ready_cb(&fade, fade_ready);
 
-    zoom_sub = Subscription(cfg.mode.zoom()->subscribe_and_notify(on_zoom_changed));
-    freq_sub = Subscription(cfg.cur.fg_freq()->subscribe_delayed_and_notify(on_freq_changed));
-    if_shift_sub = Subscription(cfg.band.if_shift()->subscribe_delayed_and_notify(on_if_shift_changed));
+    freq_sub = Subscription(cfg.cur.fg_freq()->subscribe_and_notify(on_freq_changed));
     view_3d_sub = Subscription(cfg.ui.spectrum_3d()->subscribe_delayed(on_view_3d_changed));
+
+    spectrum_geometry_subscribe(on_geometry_changed);
 
     return obj;
 }
 
-static void band_info_update(int32_t f) {
-    freq = f;
-
+static void band_info_update(void) {
     /* 3D: the band bar under it shows the bands, and its tag the segment,
      * so the banner goes at once (it starts shown) */
     if (cfg.ui.spectrum_3d()->get()) {
@@ -209,20 +199,16 @@ static void band_info_update(int32_t f) {
     }
 }
 
-static void on_zoom_changed(Subject *subj, void *user_data) {
-    zoom = static_cast<ParamInt *>(subj)->get();
-    lv_obj_invalidate(obj);
-}
-
 static void on_freq_changed(Subject *subj, void *user_data) {
-    band_info_update(static_cast<ComputedParamInt *>(subj)->get());
-}
-
-static void on_if_shift_changed(Subject *subj, void *user_data) {
-    if_shift = static_cast<ParamInt *>(subj)->get();
-    lv_obj_invalidate(obj);
+    band_info_update();
 }
 
 static void on_view_3d_changed(Subject *subj, void *user_data) {
-    band_info_update(freq);
+    band_info_update();
+}
+
+static void on_geometry_changed(void) {
+    if (obj) {
+        lv_obj_invalidate(obj);
+    }
 }

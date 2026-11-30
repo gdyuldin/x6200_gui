@@ -19,6 +19,14 @@ target_include_directories(test_itu_region PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(test_itu_region PRIVATE QTH m Catch2::Catch2WithMain)
 add_test(NAME test_itu_region COMMAND $<TARGET_FILE:test_itu_region> --colour-mode=ansi)
 
+# test_spectrum_geometry: the frame centre/span every spectrum overlay is
+# drawn with (src/spectrum_geometry.cpp, plain C++ and atomics)
+add_executable(test_spectrum_geometry test_spectrum_geometry.cpp
+    ${PROJECT_SOURCE_DIR}/src/spectrum_geometry.cpp)
+target_include_directories(test_spectrum_geometry PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(test_spectrum_geometry PRIVATE Catch2::Catch2WithMain)
+add_test(NAME test_spectrum_geometry COMMAND $<TARGET_FILE:test_spectrum_geometry> --colour-mode=ansi)
+
 add_subdirectory(../src/ft8 ${CMAKE_BINARY_DIR}/src/ft8)
 add_executable(test_ft8_qso test_ft8_qso.cpp)
 target_link_libraries(test_ft8_qso PRIVATE ft8_core QTH aether_x6100_control Catch2::Catch2WithMain)

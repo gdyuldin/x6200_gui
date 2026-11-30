@@ -16,7 +16,6 @@
 
 #define APP_MODE        x6100_mode_usb_dig
 #define APP_ZOOM        4
-#define IF_HALF_WIDTH   40000   /* as update_zoom_on_if_shift_change() in main_screen.c */
 
 /*
  * The zoom is a parameter of the mode group (SSB, DIGI, CW, AM, FM): a
@@ -47,17 +46,10 @@ static int cur_group(void)
     return mode_group(cparam_i_get(cfg.cur.mode()));
 }
 
-/* 4x, or less with a large IF shift, as main_screen.c allows (otherwise
- * the two would set the zoom back and forth) */
+/* The app's zoom; the mode group's stored value is put back on close. */
 static int32_t app_zoom(void)
 {
-    int32_t if_shift = abs(param_i_get(cfg.band.if_shift()));
-    int32_t z = APP_ZOOM;
-
-    while (z > 1 && (if_shift * z / IF_HALF_WIDTH)) {
-        z >>= 1;
-    }
-    return z;
+    return APP_ZOOM;
 }
 
 static void apply(void)
