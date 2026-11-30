@@ -136,10 +136,22 @@ static inline void x6100_control_mic_set(x6100_mic_sel_t mic)        { x6200_con
 
 /* ---- DSP ---- */
 
+/* X6200 has one 3-state notch mode; X6100 splits it into an enable
+ * (`dnf_set`) and a separate auto-tracking flag (`dnf_update_set`).  The
+ * enable gates the notch, auto wins over manual. */
+static inline void x6100_control_dnf_mode_set(bool enable, bool auto_) {
+    x6200_dnf_mode_t mode = x6200_dnf_off;
+
+    if (enable) {
+        mode = auto_ ? x6200_dnf_auto : x6200_dnf_manual;
+    }
+    x6200_control_dnf_set(mode);
+}
+
 static inline void x6100_control_dnf_set(bool on)                    { x6200_control_dnf_set(on ? x6200_dnf_manual : x6200_dnf_off); }
 static inline void x6100_control_dnf_center_set(uint16_t freq)       { x6200_control_dnf_center_set(freq); }
 static inline void x6100_control_dnf_width_set(uint16_t hz)          { x6200_control_dnf_width_set(hz); }
-static inline void x6100_control_dnf_update_set(bool on)             { (void) on; }   /* TODO(port) */
+static inline void x6100_control_dnf_update_set(bool on)             { (void) on; }   /* TODO(port): folded into x6100_control_dnf_mode_set */
 
 static inline void x6100_control_nb_set(bool on)                     { x6200_control_nb_set(on); }
 static inline void x6100_control_nb_level_set(uint8_t level)         { x6200_control_nb_level_set(level); }

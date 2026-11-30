@@ -92,6 +92,7 @@ static void on_change_uint8(Subject *subj, void *user_data);
 static void on_change_int8(Subject *subj, void *user_data);
 static void on_volume_change(Subject *subj, void *user_data);
 static void on_change_squelch(Subject *subj, void *user_data);
+static void radio_apply_dnf(Subject *subj, void *user_data);
 
 static void recover_processing_audio_inputs();
 static bool radio_tick();
@@ -474,10 +475,10 @@ void radio_start() {
     subject_subscribe_and_notify((Subject*)cfg.agc.threshold(), on_change_uint8, x6100_control_agc_threshold_set);
     subject_subscribe_and_notify((Subject*)cfg.agc.slope(), on_change_uint8, x6100_control_agc_slope_set);
 
-    subject_subscribe_and_notify((Subject*)cfg.dsp.dnf(), on_change_uint8, x6100_control_dnf_set);
+    subject_subscribe_and_notify((Subject*)cfg.dsp.dnf(), radio_apply_dnf, NULL);
+    subject_subscribe_and_notify((Subject*)cfg.dsp.dnf_auto(), radio_apply_dnf, NULL);
     subject_subscribe_and_notify((Subject*)cfg.dsp.dnf_center(), on_change_uint16, x6100_control_dnf_center_set);
     subject_subscribe_and_notify((Subject*)cfg.dsp.dnf_width(), on_change_uint16, x6100_control_dnf_width_set);
-    subject_subscribe_and_notify((Subject*)cfg.dsp.dnf_auto(), on_change_uint16, x6100_control_dnf_update_set);
     subject_subscribe_and_notify((Subject*)cfg.dsp.nb(), on_change_uint8, x6100_control_nb_set);
     subject_subscribe_and_notify((Subject*)cfg.dsp.nb_level(), on_change_uint8, x6100_control_nb_level_set);
     subject_subscribe_and_notify((Subject*)cfg.dsp.nb_width(), on_change_uint8, x6100_control_nb_width_set);
@@ -688,8 +689,8 @@ void radio_set_rx_dsp_off(bool off) {
     radio_lock();
     x6100_control_nr_set(!off && param_i_get(cfg.dsp.nr()));
     x6100_control_nb_set(!off && param_i_get(cfg.dsp.nb()));
-    x6100_control_dnf_set(!off && param_i_get(cfg.dsp.dnf()));
-    x6100_control_dnf_update_set(!off && param_i_get(cfg.dsp.dnf_auto()));
+    x6100_control_dnf_mode_set(!off && param_i_get(cfg.dsp.dnf()),
+                               !off && param_i_get(cfg.dsp.dnf_auto()));
     radio_unlock();
 }
 
@@ -806,6 +807,13 @@ static void on_change_squelch(Subject *subj, void *user_data) {
             WITH_RADIO_LOCK(x6200_control_sql_set(val));
             break;
     }
+}
+
+static void radio_apply_dnf(Subject *subj, void *user_data) {
+    (void)subj;
+    (void)user_data;
+    WITH_RADIO_LOCK(x6100_control_dnf_mode_set(param_i_get(cfg.dsp.dnf()),
+                                               param_i_get(cfg.dsp.dnf_auto())));
 }
 
 static void on_change_uint16(Subject *subj, void *user_data) {
