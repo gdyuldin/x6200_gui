@@ -263,8 +263,7 @@ void cat_init(const app_ports_t *ports) {
     civ_set_ports(ports);
 
     /* UART */
-    // x6100_gpio_set(x6100_pin_usb, 1); /* USB -> CAT */
-    x6100_gpio_set(x6100_pin_usb, 0); /* temp debug, remove it */
+    x6100_gpio_set(x6100_pin_usb, 1); /* USB -> CAT */
 
     fd_wire = open("/dev/ttyS2", O_RDWR | O_NONBLOCK | O_NOCTTY);
 
