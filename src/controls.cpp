@@ -167,10 +167,10 @@ void controls_toggle_key_train(button_data_t *data) {
 }
 
 void controls_toggle_key_iambic_mode(button_data_t *data) {
-    x6100_iambic_mode_t new_mode = cfg.cw.iambic_mode()->get() == x6100_iambic_a ? x6100_iambic_b : x6100_iambic_a;
-    cfg.cw.iambic_mode()->set( new_mode);
-    char *str = format_iambic_mode_str_get(new_mode);
-    voice_say_text("Iambic mode", str);
+    x6100_iambic_mode_t new_mode = loop_items({x6100_iambic_a, x6100_iambic_b, x6100_ultimatic},
+                                              (x6100_iambic_mode_t)cfg.cw.iambic_mode()->get(), true);
+    cfg.cw.iambic_mode()->set(new_mode);
+    voice_say_text("Paddle", format_iambic_mode_str_get(new_mode));
 }
 
 void controls_toggle_cw_decoder(button_data_t *data) {
@@ -464,14 +464,14 @@ void controls_encoder_update(cfg_ctrl_t ctrl, int32_t diff, std::string &msg) {
         case CTRL_IAMBIC_MODE:
             i = cfg.cw.iambic_mode()->get();
             if (diff) {
-                i = loop_items({x6100_iambic_a, x6100_iambic_b}, (x6100_iambic_mode_t)i, diff > 0);
+                i = loop_items({x6100_iambic_a, x6100_iambic_b, x6100_ultimatic}, (x6100_iambic_mode_t)i, diff > 0);
                 cfg.cw.iambic_mode()->set(i);
             }
             s = format_iambic_mode_str_get((x6100_iambic_mode_t)i);
-            snprintf(msg.data(), msg.capacity(), "Iambic mode: %s", s);
+            snprintf(msg.data(), msg.capacity(), "Paddle: %s", s);
 
             if (diff) {
-                voice_say_text("Iambic mode", s);
+                voice_say_text("Paddle", s);
             }
             break;
 

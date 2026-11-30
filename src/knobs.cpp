@@ -242,7 +242,7 @@ static std::map<int, std::unique_ptr<Control>> make_controls() {
     add(CTRL_KEY_SPEED, new ControlSubjInt("Key speed", cfg.cw.key_speed()));
     add(CTRL_KEY_TRAIN, new ControlSubjOnOff("Key train", cfg.cw.key_train()));
     add(CTRL_KEY_MODE, new ControlSubjChoices("Key mode", cfg.cw.key_mode(), {"Manual", "Auto-L", "Auto-R"}));
-    add(CTRL_IAMBIC_MODE, new ControlSubjChoices("Iambic mode", cfg.cw.iambic_mode(), {"A", "B"}));
+    add(CTRL_IAMBIC_MODE, new ControlSubjChoices("Paddle", cfg.cw.iambic_mode(), {"Iambic A", "Iambic B", "Ultimatic"}));
     add(CTRL_KEY_TONE, new ControlSubjInt("Key tone", cfg.cw.key_tone()));
     add(CTRL_KEY_VOL, new ControlSubjInt("Key vol", cfg.cw.key_vol()));
     add(CTRL_QSK_TIME, new ControlSubjInt("QSK time", cfg.cw.qsk_time()));

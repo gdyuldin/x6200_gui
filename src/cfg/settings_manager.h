@@ -174,7 +174,7 @@ class SettingsManager {
         StorageType::GLOBAL, pending_writes_, &global_params_};
     Parameter<int32_t> p_key_mode{"key_mode", x6100_key_manual, 0, 2,
         StorageType::GLOBAL, pending_writes_, &global_params_};
-    Parameter<int32_t> p_iambic_mode{"iambic_mode", x6100_iambic_a, 0, 1,
+    Parameter<int32_t> p_iambic_mode{"iambic_mode", x6100_iambic_a, 0, 2,
         StorageType::GLOBAL, pending_writes_, &global_params_};
     Parameter<int32_t> p_key_vol{"key_vol", 10, 0, 32,
         StorageType::GLOBAL, pending_writes_, &global_params_};

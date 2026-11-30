@@ -60,7 +60,8 @@ typedef enum {
 
 typedef enum {
     x6100_iambic_a = 0,
-    x6100_iambic_b = 1
+    x6100_iambic_b = 1,
+    x6100_ultimatic = 2
 } x6100_iambic_mode_t;
 
 typedef enum {

@@ -1119,9 +1119,7 @@ static const char * key_mode_label_getter() {
 }
 
 static const char * iambic_mode_label_getter() {
-    static char buf[22];
-    sprintf(buf, "Iambic:\n%s mode", format_iambic_mode_str_get((x6100_iambic_mode_t)cfg.cw.iambic_mode()->get()));
-    return buf;
+    return format_iambic_mode_str_get((x6100_iambic_mode_t)cfg.cw.iambic_mode()->get());
 }
 
 static const char * qsk_time_label_getter() {

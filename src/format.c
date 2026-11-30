@@ -37,9 +37,11 @@ char *format_key_mode_str_get(x6100_key_mode_t val) {
 char *format_iambic_mode_str_get(x6100_iambic_mode_t val) {
     switch (val) {
         case x6100_iambic_a:
-            return "A";
+            return "Iambic A";
         case x6100_iambic_b:
-            return "B";
+            return "Iambic B";
+        case x6100_ultimatic:
+            return "Ultimatic";
     }
 }
 
