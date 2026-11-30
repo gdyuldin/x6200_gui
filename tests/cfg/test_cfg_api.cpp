@@ -320,3 +320,32 @@ TEST_CASE("cfg.calibration exposes the PA bias parameters", "[cfg_api]") {
     param_i_set(cfg.calibration.bias_drive(), 3500);
     REQUIRE(cfg.calibration.bias_drive()->get() == 3500);
 }
+
+TEST_CASE("cfg.eq exposes the RX / RX WFM / MIC parameters", "[cfg_api]") {
+    TestDbGuard db;
+    prime_band(db.db, 5);
+    store_save<int32_t>(StorageType::GLOBAL, 0, "eq_rx_en", 1);
+    store_save<int32_t>(StorageType::GLOBAL, 0, "eq_rx_p2", -4);
+    cfg_api_init(nullptr);
+
+    REQUIRE(cfg.eq.rx.en() != nullptr);
+    REQUIRE(cfg.eq.rx.p1() != nullptr);
+    REQUIRE(cfg.eq.rx.p5() != nullptr);
+    REQUIRE(cfg.eq.rx_wfm.en() != nullptr);
+    REQUIRE(cfg.eq.rx_wfm.p3() != nullptr);
+    REQUIRE(cfg.eq.mic.en() != nullptr);
+    REQUIRE(cfg.eq.mic.p5() != nullptr);
+
+    // Preseeded values load through the accessors.
+    REQUIRE(param_i_get(cfg.eq.rx.en()) == 1);
+    REQUIRE(param_i_get(cfg.eq.rx.p2()) == -4);
+
+    // The C tree and the typed handle address the same parameter; set applies
+    // the -10..10 clamp.
+    cfg.eq.rx.p1()->set(99);
+    REQUIRE(cfg.eq.rx.p1()->get() == 10);
+    REQUIRE(param_i_get(cfg.eq.rx.p1()) == 10);
+
+    cfg.eq.mic.p3()->set(-6);
+    REQUIRE(param_i_get(cfg.eq.mic.p3()) == -6);
+}

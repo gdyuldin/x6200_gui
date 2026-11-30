@@ -40,6 +40,7 @@ float fake_s_meter() { return -73.0f; }
 
 audio_port_player_t *fake_create_player(uint32_t, uint32_t) { return reinterpret_cast<audio_port_player_t *>(&audio_sent); }
 int  fake_player_send(audio_port_player_t *, int16_t *, size_t) { audio_sent++; return 0; }
+void fake_player_set_tx(audio_port_player_t *, bool) {}
 void fake_player_release(audio_port_player_t *) {}
 
 uint32_t fake_dsp_subscribe(dsp_audio_float_cb_t, uint32_t) { return 1; }
@@ -54,7 +55,7 @@ void     fake_psd_unsubscribe(uint32_t) {}
 const radio_port_t     radio_port = {&fake_is_rx, &fake_set_ptt, nullptr, nullptr, nullptr};
 const telemetry_port_t telemetry_port = {&fake_tx_info, &fake_s_meter};
 const audio_port_t     audio_port = {nullptr, &fake_create_player, &fake_player_send, nullptr,
-                                     &fake_player_release, nullptr, nullptr, nullptr};
+                                     &fake_player_release, &fake_player_set_tx, nullptr, nullptr, nullptr};
 const dsp_audio_port_t dsp_audio_port = {&fake_dsp_subscribe, &fake_dsp_set_active, &fake_dsp_unsubscribe};
 const psd_port_t       psd_port = {&fake_psd_subscribe, &fake_psd_set_active, &fake_psd_chunks, &fake_psd_unsubscribe};
 const app_ports_t      ports = {&radio_port, &telemetry_port, &audio_port, &dsp_audio_port, &psd_port};

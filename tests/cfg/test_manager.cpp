@@ -964,10 +964,10 @@ TEST_CASE("cur_filter_* per category from DB-seeded filter pair", "[manager]") {
     // FM (nfm): low == 0, bw == filter_high.
     {
         SettingsManager mgr;
-        init_filter_manager(mgr, db, x6100_mode_nfm, MODE_GROUP_FM, 500, 6000);
+        init_filter_manager(mgr, db, x6100_mode_nfm, MODE_GROUP_FM, 500, 5000);
         REQUIRE(mgr.cp_cur_filter_low.get() == 0);
-        REQUIRE(mgr.cp_cur_filter_high.get() == 6000);
-        REQUIRE(mgr.cp_cur_filter_bw.get() == 6000);
+        REQUIRE(mgr.cp_cur_filter_high.get() == 5000);
+        REQUIRE(mgr.cp_cur_filter_bw.get() == 5000);
     }
     // CW: signed pair mirrors the stored edges directly (0 stays between).
     {
@@ -1517,4 +1517,56 @@ TEST_CASE("calibration bias params default, clamp and round-trip via DB", "[mana
     mgr2.init_load();
     REQUIRE(mgr2.p_bias_drive.get() == 3456);
     REQUIRE(mgr2.p_bias_final.get() == 3600);
+}
+
+TEST_CASE("EQ params default, clamp and round-trip via DB", "[manager]") {
+    TestDbGuard db;
+
+    SettingsManager mgr;
+    REQUIRE(store_save<int32_t>(StorageType::GLOBAL, 0, "band_id", 5) == SUCCESS);
+    mgr.init_load();
+
+    // Construction defaults: everything off, all bands flat.
+    REQUIRE(mgr.p_eq_rx_en.get() == 0);
+    REQUIRE(mgr.p_eq_rx_p1.get() == 0);
+    REQUIRE(mgr.p_eq_rx_wfm_en.get() == 0);
+    REQUIRE(mgr.p_eq_rx_wfm_p5.get() == 0);
+    REQUIRE(mgr.p_eq_mic_en.get() == 0);
+    REQUIRE(mgr.p_eq_mic_p3.get() == 0);
+
+    // Enable clamps to 0..1, bands to -10..10.
+    mgr.p_eq_rx_en.set(-1);
+    REQUIRE(mgr.p_eq_rx_en.get() == 0);
+    mgr.p_eq_rx_en.set(2);
+    REQUIRE(mgr.p_eq_rx_en.get() == 1);
+    mgr.p_eq_rx_p1.set(-11);
+    REQUIRE(mgr.p_eq_rx_p1.get() == -10);
+    mgr.p_eq_rx_p1.set(11);
+    REQUIRE(mgr.p_eq_rx_p1.get() == 10);
+
+    // Deferred write, then flush.
+    mgr.p_eq_rx_en.set(1);
+    mgr.p_eq_rx_p1.set(-5);
+    mgr.p_eq_rx_wfm_p2.set(7);
+    mgr.p_eq_mic_en.set(1);
+    mgr.p_eq_mic_p5.set(3);
+    REQUIRE(store_load<int32_t>(StorageType::GLOBAL, 0, "eq_rx_p1") != -5);
+
+    mgr.flush_all();
+
+    REQUIRE(store_load<int32_t>(StorageType::GLOBAL, 0, "eq_rx_en") == 1);
+    REQUIRE(store_load<int32_t>(StorageType::GLOBAL, 0, "eq_rx_p1") == -5);
+    REQUIRE(store_load<int32_t>(StorageType::GLOBAL, 0, "eq_rx_wfm_p2") == 7);
+    REQUIRE(store_load<int32_t>(StorageType::GLOBAL, 0, "eq_mic_en") == 1);
+    REQUIRE(store_load<int32_t>(StorageType::GLOBAL, 0, "eq_mic_p5") == 3);
+
+    // A fresh manager restores the persisted values.
+    SettingsManager mgr2;
+    REQUIRE(store_save<int32_t>(StorageType::GLOBAL, 0, "band_id", 5) == SUCCESS);
+    mgr2.init_load();
+    REQUIRE(mgr2.p_eq_rx_en.get() == 1);
+    REQUIRE(mgr2.p_eq_rx_p1.get() == -5);
+    REQUIRE(mgr2.p_eq_rx_wfm_p2.get() == 7);
+    REQUIRE(mgr2.p_eq_mic_en.get() == 1);
+    REQUIRE(mgr2.p_eq_mic_p5.get() == 3);
 }

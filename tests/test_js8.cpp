@@ -1714,7 +1714,7 @@ TEST_CASE("the ADIF file gets one header", "[js8][log]") {
     while (fgets(buf, sizeof(buf), f)) all += buf;
     fclose(f);
     unlink(path);
-    CHECK(all.rfind("X6100 JS8 log", 0) == 0);
+    CHECK(all.rfind("X6200 JS8 log", 0) == 0);
     CHECK(all.find("<eoh>") == all.rfind("<eoh>"));
     CHECK(all.find("<call:5>N7EAL") < all.find("<call:6>KN6OEH"));
     CHECK(all.find("<band:3>20m") != std::string::npos);
