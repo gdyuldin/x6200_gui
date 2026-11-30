@@ -63,8 +63,8 @@ static float   cw_decoder_snr;
 static float   cw_decoder_snr_gist;
 static bool    cw_decoder;
 static bool    cw_tune;
-static int32_t filter_low;
-static int32_t filter_high;
+static int32_t audio_low;
+static int32_t audio_high;
 
 static uint32_t     dsp_audio_sub_id = AUDIO_SUB_INVALID;
 static x6100_mode_t mode;
@@ -78,6 +78,7 @@ static void on_high_filter_change(Subject *subj, void *user_data);
 static void on_cw_mode_change(Subject *subj, void *user_data);
 static void on_cw_peak_change(Subject *subj, void *user_data);
 static void update_cw_active();
+static void update_cw_audio_filters();
 
 static void cw_on_off_cb(bool val);
 static void on_cw_frame();
@@ -138,7 +139,7 @@ void cw_put_audio_samples(size_t n, float *samples) {
 static void on_cw_frame() {
     if (peak_on) {
         float new_freq = cw_receiver.get_tone_freq();
-        if ((new_freq >= filter_low) && (new_freq <= filter_high)) {
+        if ((new_freq >= audio_low) && (new_freq <= audio_high)) {
             freq_queue.put(new_freq);
             auto filtered_freq = freq_queue.get();
             if (filtered_freq) {
@@ -167,6 +168,7 @@ float cw_get_tone_freq(void) {
 
 static void on_key_tone_change(Subject *subj, void *user_data) {
     key_tone = cfg.cw.key_tone()->get();
+    update_cw_audio_filters();
 }
 
 static void on_val_bool_change(Subject *subj, void *user_data) {
@@ -179,19 +181,32 @@ static void on_threshold_change(Subject *subj, void *user_data) {
 }
 
 static void on_low_filter_change(Subject *subj, void *user_data) {
-    filter_low = cfg.filter.low()->get();
-    cw_receiver.change_hpf_hz(filter_low);
-
+    update_cw_audio_filters();
 }
 
 static void on_high_filter_change(Subject *subj, void *user_data) {
-    filter_high = cfg.filter.high()->get();
-    cw_receiver.change_lpf_hz(filter_high);
+    update_cw_audio_filters();
 }
 
 static void on_cw_mode_change(Subject *subj, void *user_data) {
     mode = static_cast<x6100_mode_t>(static_cast<SubjectT<int32_t>*>(subj)->get());
+    update_cw_audio_filters();
     update_cw_active();
+}
+
+// The receiver works in the audio domain, but cfg.filter.low()/high() are signed
+// baseband edges around the carrier. Shift them by the key tone, mirroring the
+// pair in CWR, to get the audio passband the decoder must search.
+static void update_cw_audio_filters() {
+    const int32_t low  = cfg.filter.low()->get();
+    const int32_t high = cfg.filter.high()->get();
+    const bool    cwr  = (mode == x6100_mode_cwr);
+
+    audio_low  = cwr ? (key_tone - high) : (key_tone + low);
+    audio_high = cwr ? (key_tone - low) : (key_tone + high);
+
+    cw_receiver.change_hpf_hz(audio_low);
+    cw_receiver.change_lpf_hz(audio_high);
 }
 
 void on_cw_peak_change(Subject *subj, void *user_data) {
