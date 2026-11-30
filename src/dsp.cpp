@@ -97,7 +97,6 @@ static float             bins_auto_min         = S_MIN;
 static float             bins_auto_max         = S_MIN + 48.0f;
 static uint8_t           bins_rx_settle        = 0;
 static std::atomic<bool> bins_levels_dirty{true};
-static uint32_t          bins_noise_log_count = 0;
 
 /* Raw telemetry bin (sample - 126 dB) to linear power; filled once in dsp_init(). */
 static float db_to_power[256];
@@ -936,13 +935,6 @@ static void bins_update_rx(const uint8_t *samples, uint16_t n, uint32_t data_wid
     const float passband_bins = (float)LV_MAX(honest_count, 1);
 
     bins_noise_passband_db = low_db + 10.0f * log10f(passband_bins) + BINS_NOISE_BIAS_DB;
-
-    if (++bins_noise_log_count >= BINS_NOISE_LOG_EVERY) {
-        bins_noise_log_count = 0;
-        LV_LOG_USER("bins noise: hist/bin %.1f honest/bin %.1f hist/pb %.1f honest/pb %.1f floor %.1f",
-                    low_db, honest_db, bins_noise_passband_db,
-                    honest_db + 10.0f * log10f(passband_bins), bins_noise_level);
-    }
 }
 
 /* X6200 flow: the BASE sends an already-computed spectrum (raw uint8 bins,

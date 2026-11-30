@@ -50,6 +50,7 @@
 
 rotary_t  *vol;
 encoder_t *mfk;
+rotary_t  *mfk_inner;
 lv_obj_t  *overlay_scr;
 lv_obj_t  *primary_scr;
 volatile sig_atomic_t app_is_running = 1;
@@ -136,12 +137,17 @@ int main(void) {
     keyboard_init();
 
     keypad_init("/dev/input/event0");
-    keypad_init("/dev/input/event4");
 
     rotary_main_init("/dev/input/event1");
 
     vol = rotary_init("/dev/input/event2");
     mfk = encoder_init("/dev/input/event3");
+    mfk_inner = rotary_init("/dev/input/event4");
+
+    if (mfk_inner) {
+        mfk_inner->left[0] = LV_KEY_DOWN;
+        mfk_inner->right[0] = LV_KEY_UP;
+    }
 
     vol->left[VOL_STATE_EDIT] = KEY_VOL_LEFT_EDIT;
     vol->right[VOL_STATE_EDIT] = KEY_VOL_RIGHT_EDIT;

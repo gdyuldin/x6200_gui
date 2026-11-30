@@ -44,10 +44,6 @@
 #define FLOW_RESTART_TIMEOUT 300
 #define IDLE_TIMEOUT        (1000)
 
-/* Fixed PA bias DAC values applied once at radio_init (not user settings). */
-#define BIAS_DRIVE_DEFAULT 3310
-#define BIAS_FINAL_DEFAULT 3670
-
 /* Battery voltage in 0.1 V units; LOW + HYSTERESIS = HIGH. */
 #define LOW_BATTERY_VBAT_LOW     60
 #define LOW_BATTERY_HYSTERESIS   2
@@ -134,6 +130,10 @@ static bool             telem_pending = false;
 /* Set while a firmware upgrade owns the UART/I2C: the whole radio tick (flow
  * reads, link restart, idle commands) is skipped. */
 static volatile bool    radio_suspended = false;
+
+/* Set while the PA bias calibration mode is active: application TX commands are
+ * refused (the firmware still protects hardware PTT). */
+static volatile bool    radio_calibration_active = false;
 
 static radio_state_t    state = RADIO_RX;
 static uint64_t         now_time;
@@ -467,8 +467,8 @@ void radio_start() {
     subject_subscribe_and_notify((Subject*)cfg.mode.zoom(), on_fw_zoom_change, NULL);
 
     x6100_control_charger_set(param_i_get(cfg.radio.charger()) == RADIO_CHARGER_ON);
-    x6100_control_bias_drive_set(BIAS_DRIVE_DEFAULT);
-    x6100_control_bias_final_set(BIAS_FINAL_DEFAULT);
+    subject_subscribe_and_notify((Subject*)cfg.calibration.bias_drive(), on_change_uint16, x6100_control_bias_drive_set);
+    subject_subscribe_and_notify((Subject*)cfg.calibration.bias_final(), on_change_uint16, x6100_control_bias_final_set);
 
     subject_subscribe_and_notify((Subject*)cfg.radio.spmode(), on_change_bool, x6100_control_spmode_set);
     subject_subscribe_and_notify((Subject*)cfg.radio.line_in(), on_change_uint8, x6100_control_linein_set);
@@ -509,6 +509,23 @@ radio_state_t radio_get_state() {
 
 void radio_set_suspended(bool on) {
     radio_suspended = on;
+}
+
+void radio_set_calibration(bool on) {
+    if (on) {
+        radio_calibration_active = true;
+        WITH_RADIO_LOCK(x6100_control_calibration_set(true));
+    } else {
+        WITH_RADIO_LOCK(x6100_control_calibration_set(false));
+        radio_calibration_active = false;
+    }
+}
+
+void radio_bias_apply(uint16_t drive, uint16_t final) {
+    radio_lock();
+    x6100_control_bias_drive_set(drive);
+    x6100_control_bias_final_set(final);
+    radio_unlock();
 }
 
 void radio_set_freq(int32_t freq) {
@@ -676,6 +693,9 @@ void radio_set_charger(bool on) {
 }
 
 void radio_set_ptt(bool tx) {
+    if (tx && radio_calibration_active) {
+        return;
+    }
     diag_tx_note(tx, &diag_cmd_ptt);
     WITH_RADIO_LOCK(x6100_control_ptt_set(tx));
     diag_tx_log("PTT", tx);
@@ -684,6 +704,9 @@ void radio_set_ptt(bool tx) {
 void radio_set_modem(bool tx) {
     static bool modem_txin = false;
 
+    if (tx && radio_calibration_active) {
+        return;
+    }
     diag_tx_note(tx, &diag_cmd_modem);
     WITH_RADIO_LOCK(x6100_control_modem_set(tx));
 
@@ -705,6 +728,9 @@ void radio_speaker_play(bool on) {
 }
 
 void radio_set_morse_key(bool on) {
+    if (on && radio_calibration_active) {
+        return;
+    }
     diag_cmd_key = on;          /* not logged: one line per dot and dash */
     x6100_gpio_set(x6100_pin_morse_key, on ? 0 : 1);
 }

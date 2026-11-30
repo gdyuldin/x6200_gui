@@ -20,6 +20,7 @@ static void load_general_page(button_data_t *btn_data);
 static void load_ui_page(button_data_t *btn_data);
 static void load_voice_page(button_data_t *btn_data);
 static void load_info_page(button_data_t *btn_data);
+static void load_calibrations_page(button_data_t *btn_data);
 
 static void construct_cb(lv_obj_t *parent);
 static void destruct_cb();
@@ -51,12 +52,19 @@ static button_data_t btn_info = {
     .press = load_info_page,
 };
 
+static button_data_t btn_calibrations = {
+    .type  = BTN_TEXT,
+    .label = "Calib",
+    .press = load_calibrations_page,
+};
+
 buttons_page_t btn_page = {
     {
      &btn_general,
      &btn_ui,
      &btn_voice,
      &btn_info,
+     &btn_calibrations,
      }
 };
 
@@ -96,6 +104,14 @@ static void load_voice_page(button_data_t *btn_data) {
 
 static void load_info_page(button_data_t *btn_data) {
     make_info_page(page);
+    for (auto &&btn : btn_page.items) {
+        buttons_mark(btn, false);
+    }
+    buttons_mark(btn_data, true);
+}
+
+static void load_calibrations_page(button_data_t *btn_data) {
+    make_calibrations_page(page);
     for (auto &&btn : btn_page.items) {
         buttons_mark(btn, false);
     }

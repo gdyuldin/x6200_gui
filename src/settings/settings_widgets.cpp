@@ -31,6 +31,11 @@ void SettingsPage::reset() {
 }
 
 void SettingsPage::destroy() {
+    if (cleanup) {
+        cleanup();
+        cleanup = nullptr;
+    }
+
     if (grid) {
         lv_group_set_editing(keyboard_group, false);
         lv_obj_del(grid);

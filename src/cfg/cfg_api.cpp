@@ -203,6 +203,8 @@ static ParamInt *cfg_line_in(void) { return param_ref<ParamInt>(cfg_instance().p
 static ParamInt *cfg_line_out(void) { return param_ref<ParamInt>(cfg_instance().p_line_out); }
 static ParamInt *cfg_spmode(void) { return param_ref<ParamInt>(cfg_instance().p_spmode); }
 static ParamInt *cfg_freq_accel(void) { return param_ref<ParamInt>(cfg_instance().p_freq_accel); }
+static ParamInt *cfg_bias_drive(void) { return param_ref<ParamInt>(cfg_instance().p_bias_drive); }
+static ParamInt *cfg_bias_final(void) { return param_ref<ParamInt>(cfg_instance().p_bias_final); }
 
 static ParamInt *cfg_js8_tx_freq(void) { return param_ref<ParamInt>(cfg_instance().p_js8_tx_freq); }
 static ParamInt *cfg_js8_hold_offset(void) { return param_ref<ParamInt>(cfg_instance().p_js8_hold_offset); }
@@ -474,6 +476,10 @@ extern "C" const cfg_refs_t cfg = {
         .line_out = &cfg_line_out,
         .spmode = &cfg_spmode,
         .freq_accel = &cfg_freq_accel,
+    },
+    .calibration = {
+        .bias_drive = &cfg_bias_drive,
+        .bias_final = &cfg_bias_final,
     },
     .js8 = {
         .tx_freq = &cfg_js8_tx_freq,

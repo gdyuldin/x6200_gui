@@ -61,6 +61,9 @@ class SettingsManager {
     std::vector<ParamBase *> band_params_;
     std::vector<ParamBase *> mode_params_;
 
+    static constexpr int32_t kDefaultBiasDrive = 3310;
+    static constexpr int32_t kDefaultBiasFinal = 3670;
+
     // -- Parameters (public for C-API / UI access; live for the whole program) --
     // All regular GLOBAL/BAND/MODE params are declared with NSDMI here (one
     // line each — the single source of truth). The trailing group argument
@@ -466,6 +469,10 @@ class SettingsManager {
         StorageType::GLOBAL, pending_writes_, &global_params_};
     Parameter<int32_t> p_freq_accel{"freq_accel", FREQ_ACCEL_LITE, {},
         StorageType::GLOBAL, pending_writes_, {}, &global_params_};
+    Parameter<int32_t> p_bias_drive{"bias_drive", kDefaultBiasDrive, 0, 4095,
+        StorageType::GLOBAL, pending_writes_, &global_params_};
+    Parameter<int32_t> p_bias_final{"bias_final", kDefaultBiasFinal, 0, 4095,
+        StorageType::GLOBAL, pending_writes_, &global_params_};
 
     // Appearance
     Parameter<int32_t> p_theme{"theme", THEME_SIMPLE, {},

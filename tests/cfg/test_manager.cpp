@@ -1485,3 +1485,36 @@ TEST_CASE("init_load coalesces reset and reload into one notification with DB va
     REQUIRE(counter.count == 1);
     REQUIRE(counter.last == 45);
 }
+
+TEST_CASE("calibration bias params default, clamp and round-trip via DB", "[manager]") {
+    TestDbGuard db;
+
+    SettingsManager mgr;
+    REQUIRE(store_save<int32_t>(StorageType::GLOBAL, 0, "band_id", 5) == SUCCESS);
+    mgr.init_load();
+
+    // Construction defaults are used when the DB has no row.
+    REQUIRE(mgr.p_bias_drive.get() == 3310);
+    REQUIRE(mgr.p_bias_final.get() == 3670);
+
+    // 12-bit DAC range.
+    mgr.p_bias_drive.set(-1);
+    REQUIRE(mgr.p_bias_drive.get() == 0);
+    mgr.p_bias_drive.set(4096);
+    REQUIRE(mgr.p_bias_drive.get() == 4095);
+
+    mgr.p_bias_drive.set(3456);
+    mgr.p_bias_final.set(3600);
+    REQUIRE(store_load<int32_t>(StorageType::GLOBAL, 0, "bias_drive") != 3456);
+
+    mgr.flush_all();
+
+    REQUIRE(store_load<int32_t>(StorageType::GLOBAL, 0, "bias_drive") == 3456);
+    REQUIRE(store_load<int32_t>(StorageType::GLOBAL, 0, "bias_final") == 3600);
+
+    SettingsManager mgr2;
+    REQUIRE(store_save<int32_t>(StorageType::GLOBAL, 0, "band_id", 5) == SUCCESS);
+    mgr2.init_load();
+    REQUIRE(mgr2.p_bias_drive.get() == 3456);
+    REQUIRE(mgr2.p_bias_final.get() == 3600);
+}

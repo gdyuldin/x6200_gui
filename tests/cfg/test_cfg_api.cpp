@@ -302,3 +302,21 @@ TEST_CASE("cfg_set_native_vhf_range feeds cfg_is_valid_hw_freq", "[cfg_api][vhf]
 
     cfg_set_native_vhf_range(0, 0);
 }
+
+TEST_CASE("cfg.calibration exposes the PA bias parameters", "[cfg_api]") {
+    TestDbGuard db;
+    prime_band(db.db, 5);
+    store_save<int32_t>(StorageType::GLOBAL, 0, "bias_drive", 3400);
+    cfg_api_init(nullptr);
+
+    REQUIRE(cfg.calibration.bias_drive() != nullptr);
+    REQUIRE(cfg.calibration.bias_final() != nullptr);
+
+    // Preseeded value loads; the other one keeps its construction default.
+    REQUIRE(param_i_get(cfg.calibration.bias_drive()) == 3400);
+    REQUIRE(param_i_get(cfg.calibration.bias_final()) == 3670);
+
+    // The C tree and the typed handle address the same parameter.
+    param_i_set(cfg.calibration.bias_drive(), 3500);
+    REQUIRE(cfg.calibration.bias_drive()->get() == 3500);
+}

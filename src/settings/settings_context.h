@@ -81,6 +81,11 @@ struct SettingsPage {
     std::deque<SliderFloatBind> slider_float_binds;
     std::vector<Subscription>   observers;
 
+    // Optional page teardown hook, run by destroy() before the grid is deleted.
+    // Pages that leave external state behind (e.g. the calibration form) set it
+    // so switching tabs or closing the dialog restores that state.
+    void (*cleanup)() = nullptr;
+
     void    reset();     // destroy() + fresh grid, row_dsc filled with DEFAULT_HEIGHT
     void    destroy();   // delete grid, clear binds/sliders/observers
     void    finish();    // terminate row_dsc and push it to the grid
@@ -137,3 +142,4 @@ void make_general_page(SettingsPage &page);
 void make_ui_page(SettingsPage &page);
 void make_voice_page(SettingsPage &page);
 void make_info_page(SettingsPage &page);
+void make_calibrations_page(SettingsPage &page);

@@ -47,6 +47,13 @@ radio_state_t radio_get_state();
  * thread. */
 void radio_set_suspended(bool on);
 
+/* PA bias calibration mode. While on, the firmware supplies the transistor
+ * voltages and this app's PTT, modem and CW-key commands are ignored (OFF
+ * commands still pass). */
+void radio_set_calibration(bool on);
+/* Apply (unsaved) bias DAC codes to the radio only. */
+void radio_bias_apply(uint16_t drive, uint16_t final);
+
 extern SubjectInt *radio_fg_freq_subj; // FG freq according split and tx
 extern SubjectInt *radio_bg_freq_subj; // BG freq according split and tx
 

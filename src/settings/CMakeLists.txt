@@ -5,4 +5,5 @@ target_sources(${PROJECT_NAME} PUBLIC
     settings_page_ui.cpp
     settings_page_voice.cpp
     settings_page_info.cpp
+    settings_page_calibrations.cpp
 )

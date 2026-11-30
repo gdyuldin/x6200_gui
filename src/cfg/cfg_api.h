@@ -276,6 +276,11 @@ typedef struct {
 } cfg_radio_refs_t;
 
 typedef struct {
+    ParamInt *(*bias_drive)(void); /* p_bias_drive */
+    ParamInt *(*bias_final)(void); /* p_bias_final */
+} cfg_calibration_refs_t;
+
+typedef struct {
     ParamInt *(*tx_freq)(void); /* p_js8_tx_freq */
     ParamInt *(*hold_offset)(void); /* p_js8_hold_offset */
     ParamInt *(*auto_mode)(void); /* p_js8_auto */
@@ -483,6 +488,7 @@ typedef struct {
     cfg_network_refs_t network;
     cfg_keys_refs_t keys;
     cfg_radio_refs_t radio;
+    cfg_calibration_refs_t calibration;
     cfg_js8_refs_t js8;
     cfg_jtty_refs_t jtty;
     cfg_wspr_refs_t wspr;
