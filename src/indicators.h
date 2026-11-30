@@ -17,9 +17,6 @@ extern "C" {
 
 void indicators_init(lv_obj_t * parent, lv_coord_t h, lv_coord_t meter_w);
 
-// Hide/show RX block of indicators
-void indicators_left_show(bool v);
-
 void indicators_show(bool v);
 
 // const char* info_params_mode_label_get();

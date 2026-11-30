@@ -1024,16 +1024,12 @@ static void main_screen_hkey_cb(lv_event_t * e) {
 }
 
 static void rx_cb(void * s, lv_msg_t * msg) {
-    if (!dialog_running) {
-        indicators_left_show(true);
-    }
     // Show left freq boundary
     lv_obj_clear_flag(freq_bounds[0], LV_OBJ_FLAG_HIDDEN);
     lv_obj_move_to_index(top_container, top_container_index);
 }
 
 static void tx_cb(void * s, lv_msg_t * msg) {
-    indicators_left_show(false);
     if (dialog_running) {
         lv_obj_move_foreground(top_container);
     }

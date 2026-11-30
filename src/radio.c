@@ -118,6 +118,7 @@ static bool             radio_pthread_started = false;
 static x6200_flow_t    *pack;
 static x6200_telemetry_t telemetry;
 static int8_t           audio_in_lvl;
+static int              sql_mute_state = -1;    /* effective mode squelch-closed flag, -1 before the first report */
 
 /* Ext firmware: the flow library owns the UART threads and publishes
  * telemetry from its own dispatcher; the radio thread consumes the latest
@@ -1094,6 +1095,29 @@ static void radio_store_flow_common(const x6200_telemetry_t *t) {
     }
 }
 
+/* The base reports one squelch-closed bit per mode family; hand the effective
+ * one to the UI thread only when it changes. */
+static void radio_publish_sql_mute(void) {
+    bool fm;
+
+    switch (cparam_i_get(cfg.cur.mode())) {
+        case x6100_mode_nfm:
+        case x6100_mode_wfm:
+            fm = true;
+            break;
+        default:
+            fm = false;
+            break;
+    }
+
+    bool muted = fm ? pack->flag.sql_fm_mute : pack->flag.sql_mute;
+
+    if ((int)muted != sql_mute_state) {
+        sql_mute_state = muted;
+        scheduler_msg_send(MSG_SQL_MUTE, (void *)(uintptr_t)muted);
+    }
+}
+
 static bool radio_tick() {
     if (now_time < prev_time) {
         prev_time = now_time;
@@ -1104,6 +1128,7 @@ static bool radio_tick() {
     if (radio_read_telemetry(&telemetry)) {
         radio_store_flow_common(&telemetry);
         prev_time = now_time;
+        radio_publish_sql_mute();
 
         static uint8_t delay;
 

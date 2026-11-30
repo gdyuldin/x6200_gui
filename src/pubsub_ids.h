@@ -18,6 +18,7 @@ enum msg_t {
     MSG_TX_INFO_SHOW,   /* the TX meter takes the S-meter's and dial's place (tx_info.c) */
     MSG_TX_INFO_HIDE,   /* ... and gives it back: in CW 1 s after the last element */
     MSG_LOW_POWER,
+    MSG_SQL_MUTE,       /* the base's squelch is muting the current mode (bool payload) */
 
     // Service state messages
     MSG_GPS,

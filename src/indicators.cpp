@@ -25,6 +25,10 @@ extern "C" {
 #define SEP_WIDTH 4
 #define ATU_STATE_OUT_OF_RANGE LV_STATE_USER_1
 
+/* The SQL item sits at the head of the left group; the left block grows by
+ * this much and the right one starts later, so both keep their room. */
+#define SQL_EXTRA_WIDTH 40
+
 static lv_obj_t * create_item(lv_obj_t *parent, const char *label);
 static lv_obj_t * create_spacer(lv_obj_t *parent);
 static lv_obj_t * create_sep(lv_obj_t *parent);
@@ -35,11 +39,15 @@ static void bt_update_cb(lv_timer_t *t);
 static void mark_non_zero(Subject *subj, void *user_data);
 static void on_agc_change(Subject *subj, void *user_data);
 static void atu_label_update(Subject *subj, void * user_data);
+static void sql_settings_cb(Subject *subj, void *user_data);
+static void sql_mute_cb(void *s, lv_msg_t *m);
+static void sql_update(void);
 
 
 static lv_obj_t     *cont_left;
 static lv_obj_t     *cont_right;
 
+static lv_obj_t     *sql_label;
 static lv_obj_t     *att_label;
 static lv_obj_t     *pre_label;
 
@@ -57,6 +65,7 @@ static lv_obj_t     *wifi_label;
 static lv_obj_t     *bt_label;
 static bool          bar_shown = true;  /* false while a window hides the bar */
 static bool          bt_force;          /* show again even if nothing changed */
+static bool          sql_muted;         /* the base's squelch is closing the current mode */
 
 /* bt_icons_17: Bluetooth, and what is connected through it */
 #define BT_ICON         "\xEF\x8A\x93"   /* U+F293 Bluetooth */
@@ -70,6 +79,10 @@ static lv_style_t ind_style_active;
 static lv_style_t ind_style_disabled;
 static lv_style_t atu_style_out_of_range;
 static lv_style_t ind_sep_style;  // group separator style
+
+/* SQL highlight: the active look, or green while the squelch is closing the mode */
+#define SQL_ACTIVE_BG lv_color_hex(0x12526F)
+#define SQL_MUTED_BG  lv_color_hex(0x0F7A0F)
 
 
 
@@ -106,12 +119,15 @@ void indicators_init(lv_obj_t * parent, lv_coord_t h, lv_coord_t meter_w) {
     cont_left = lv_obj_create(parent);
     lv_obj_remove_style_all(cont_left);
 
-    lv_obj_set_size(cont_left, meter_w + SEP_WIDTH / 2, h);
+    lv_obj_set_size(cont_left, meter_w + SEP_WIDTH / 2 + SQL_EXTRA_WIDTH, h);
     lv_obj_set_flex_flow(cont_left, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(cont_left, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     // Spacing between items
     // lv_obj_set_style_pad_column(cont_left, 0, LV_PART_MAIN);
 
+    sql_label = create_item(cont_left, "SQL");
+    create_spacer(cont_left);
+    create_sep(cont_left);
     create_spacer(cont_left);
     att_label = create_item(cont_left, "ATT");
     create_spacer(cont_left);
@@ -133,8 +149,8 @@ void indicators_init(lv_obj_t * parent, lv_coord_t h, lv_coord_t meter_w) {
 
     cont_right = lv_obj_create(parent);
     lv_obj_remove_style_all(cont_right);
-    lv_obj_set_size(cont_right, SCREEN_WIDTH - meter_w - 14, h);
-    lv_obj_set_x(cont_right, meter_w + SEP_WIDTH / 2 + 10);
+    lv_obj_set_size(cont_right, SCREEN_WIDTH - meter_w - 14 - SQL_EXTRA_WIDTH, h);
+    lv_obj_set_x(cont_right, meter_w + SEP_WIDTH / 2 + 10 + SQL_EXTRA_WIDTH);
 
     lv_obj_set_flex_flow(cont_right, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(cont_right, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -179,20 +195,15 @@ void indicators_init(lv_obj_t * parent, lv_coord_t h, lv_coord_t meter_w) {
     cfg.rit()->subscribe_delayed_and_notify(mark_non_zero, (void*)rit_label);
     cfg.xit()->subscribe_delayed_and_notify(mark_non_zero, (void*)xit_label);
 
+    cfg.cur.sql()->subscribe_delayed_and_notify(sql_settings_cb, NULL);
+    lv_msg_subscribe(MSG_SQL_MUTE, sql_mute_cb, NULL);
+
     lv_msg_subscribe(MSG_WIFI_STATE_CHANGED, wifi_state_change_cb, NULL);
 
     /* Bluetooth has no message of its own: its state is read every
      * second (a few mutexes and one stat(), no D-Bus). */
     lv_timer_create(bt_update_cb, BT_POLL_MS, NULL);
     bt_update_cb(NULL);
-}
-
-void indicators_left_show(bool v) {
-    if (!v) {
-        lv_obj_add_flag(cont_left, LV_OBJ_FLAG_HIDDEN);
-    } else {
-        lv_obj_clear_flag(cont_left, LV_OBJ_FLAG_HIDDEN);
-    }
 }
 
 void indicators_show(bool v) {
@@ -326,6 +337,26 @@ static void mark_non_zero(Subject *subj, void *user_data) {
 static void on_agc_change(Subject *subj, void *user_data) {
     x6100_agc_t agc_val = (x6100_agc_t)cfg.cur.agc()->get();
     lv_label_set_text(agc_label, agc_to_label(agc_val));
+}
+
+/* Off with no squelch, the active look with one, green while it closes the
+ * mode. The colour is a local CHECKED style so it wins over ind_style_active. */
+static void sql_update(void) {
+    if (cfg.cur.sql()->get() == 0) {
+        lv_obj_clear_state(sql_label, LV_STATE_CHECKED);
+        return;
+    }
+    lv_obj_add_state(sql_label, LV_STATE_CHECKED);
+    lv_obj_set_style_bg_color(sql_label, sql_muted ? SQL_MUTED_BG : SQL_ACTIVE_BG, LV_STATE_CHECKED);
+}
+
+static void sql_settings_cb(Subject *subj, void *user_data) {
+    sql_update();
+}
+
+static void sql_mute_cb(void *s, lv_msg_t *m) {
+    sql_muted = (bool)(uintptr_t)lv_msg_get_payload(m);
+    sql_update();
 }
 
 static void atu_label_update(Subject *subj, void * user_data) {
