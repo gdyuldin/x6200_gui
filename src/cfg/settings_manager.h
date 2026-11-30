@@ -176,7 +176,7 @@ class SettingsManager {
         StorageType::GLOBAL, pending_writes_, &global_params_};
     Parameter<int32_t> p_iambic_mode{"iambic_mode", x6100_iambic_a, 0, 2,
         StorageType::GLOBAL, pending_writes_, &global_params_};
-    Parameter<int32_t> p_key_vol{"key_vol", 10, 0, 32,
+    Parameter<int32_t> p_key_vol{"key_vol", 20, 0, 63,
         StorageType::GLOBAL, pending_writes_, &global_params_};
     Parameter<int32_t> p_key_train{"key_train", false, 0, 1,
         StorageType::GLOBAL, pending_writes_, &global_params_};
@@ -246,6 +246,46 @@ class SettingsManager {
         StorageType::GLOBAL, pending_writes_, &global_params_};
     Parameter<float> p_cessb_power_up{"cessb_power_up", 3.7f, {},
         StorageType::GLOBAL, pending_writes_, {}, &global_params_, 0, 10};
+
+    // Equalizer: three independent five-band sets (RX general, RX WFM, MIC),
+    // each enable + -10..10 per band. DB keys match the legacy names so
+    // existing card values migrate as-is.
+    Parameter<int32_t> p_eq_rx_en{"eq_rx_en", false, 0, 1,
+        StorageType::GLOBAL, pending_writes_, &global_params_};
+    Parameter<int32_t> p_eq_rx_p1{"eq_rx_p1", 0, -10, 10,
+        StorageType::GLOBAL, pending_writes_, &global_params_};
+    Parameter<int32_t> p_eq_rx_p2{"eq_rx_p2", 0, -10, 10,
+        StorageType::GLOBAL, pending_writes_, &global_params_};
+    Parameter<int32_t> p_eq_rx_p3{"eq_rx_p3", 0, -10, 10,
+        StorageType::GLOBAL, pending_writes_, &global_params_};
+    Parameter<int32_t> p_eq_rx_p4{"eq_rx_p4", 0, -10, 10,
+        StorageType::GLOBAL, pending_writes_, &global_params_};
+    Parameter<int32_t> p_eq_rx_p5{"eq_rx_p5", 0, -10, 10,
+        StorageType::GLOBAL, pending_writes_, &global_params_};
+    Parameter<int32_t> p_eq_rx_wfm_en{"eq_rx_wfm_en", false, 0, 1,
+        StorageType::GLOBAL, pending_writes_, &global_params_};
+    Parameter<int32_t> p_eq_rx_wfm_p1{"eq_rx_wfm_p1", 0, -10, 10,
+        StorageType::GLOBAL, pending_writes_, &global_params_};
+    Parameter<int32_t> p_eq_rx_wfm_p2{"eq_rx_wfm_p2", 0, -10, 10,
+        StorageType::GLOBAL, pending_writes_, &global_params_};
+    Parameter<int32_t> p_eq_rx_wfm_p3{"eq_rx_wfm_p3", 0, -10, 10,
+        StorageType::GLOBAL, pending_writes_, &global_params_};
+    Parameter<int32_t> p_eq_rx_wfm_p4{"eq_rx_wfm_p4", 0, -10, 10,
+        StorageType::GLOBAL, pending_writes_, &global_params_};
+    Parameter<int32_t> p_eq_rx_wfm_p5{"eq_rx_wfm_p5", 0, -10, 10,
+        StorageType::GLOBAL, pending_writes_, &global_params_};
+    Parameter<int32_t> p_eq_mic_en{"eq_mic_en", false, 0, 1,
+        StorageType::GLOBAL, pending_writes_, &global_params_};
+    Parameter<int32_t> p_eq_mic_p1{"eq_mic_p1", 0, -10, 10,
+        StorageType::GLOBAL, pending_writes_, &global_params_};
+    Parameter<int32_t> p_eq_mic_p2{"eq_mic_p2", 0, -10, 10,
+        StorageType::GLOBAL, pending_writes_, &global_params_};
+    Parameter<int32_t> p_eq_mic_p3{"eq_mic_p3", 0, -10, 10,
+        StorageType::GLOBAL, pending_writes_, &global_params_};
+    Parameter<int32_t> p_eq_mic_p4{"eq_mic_p4", 0, -10, 10,
+        StorageType::GLOBAL, pending_writes_, &global_params_};
+    Parameter<int32_t> p_eq_mic_p5{"eq_mic_p5", 0, -10, 10,
+        StorageType::GLOBAL, pending_writes_, &global_params_};
 
     // --- GLOBAL params migrated from the legacy params module (stage 8.2) ---
     // DB keys are 1:1 with the legacy field names.

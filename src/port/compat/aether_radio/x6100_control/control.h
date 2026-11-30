@@ -72,6 +72,27 @@ static inline void x6100_control_tx_filter_high_set(uint16_t freq) { x6200_contr
 static inline void x6100_control_cessb_set(bool on)          { x6200_control_ext_set_cessb_enable(on); }
 static inline void x6100_control_cessb_power_up_set(float v) { x6200_control_ext_set_cessb_level(v); }
 
+/* ---- Equalizer (RX / RX WFM / MIC) ---- */
+
+static inline void x6100_control_rx_eq_set(bool on)              { x6200_control_rx_eq_set(on); }
+static inline void x6100_control_rx_eq_p1_set(int8_t level)      { x6200_control_rx_eq_p1_set(level); }
+static inline void x6100_control_rx_eq_p2_set(int8_t level)      { x6200_control_rx_eq_p2_set(level); }
+static inline void x6100_control_rx_eq_p3_set(int8_t level)      { x6200_control_rx_eq_p3_set(level); }
+static inline void x6100_control_rx_eq_p4_set(int8_t level)      { x6200_control_rx_eq_p4_set(level); }
+static inline void x6100_control_rx_eq_p5_set(int8_t level)      { x6200_control_rx_eq_p5_set(level); }
+static inline void x6100_control_rx_eq_wfm_set(bool on)          { x6200_control_rx_eq_wfm_set(on); }
+static inline void x6100_control_rx_eq_wfm_p1_set(int8_t level)  { x6200_control_rx_eq_wfm_p1_set(level); }
+static inline void x6100_control_rx_eq_wfm_p2_set(int8_t level)  { x6200_control_rx_eq_wfm_p2_set(level); }
+static inline void x6100_control_rx_eq_wfm_p3_set(int8_t level)  { x6200_control_rx_eq_wfm_p3_set(level); }
+static inline void x6100_control_rx_eq_wfm_p4_set(int8_t level)  { x6200_control_rx_eq_wfm_p4_set(level); }
+static inline void x6100_control_rx_eq_wfm_p5_set(int8_t level)  { x6200_control_rx_eq_wfm_p5_set(level); }
+static inline void x6100_control_mic_eq_set(bool on)             { x6200_control_mic_eq_set(on); }
+static inline void x6100_control_mic_eq_p1_set(int8_t level)     { x6200_control_mic_eq_p1_set(level); }
+static inline void x6100_control_mic_eq_p2_set(int8_t level)     { x6200_control_mic_eq_p2_set(level); }
+static inline void x6100_control_mic_eq_p3_set(int8_t level)     { x6200_control_mic_eq_p3_set(level); }
+static inline void x6100_control_mic_eq_p4_set(int8_t level)     { x6200_control_mic_eq_p4_set(level); }
+static inline void x6100_control_mic_eq_p5_set(int8_t level)     { x6200_control_mic_eq_p5_set(level); }
+
 /* ---- Operation ---- */
 
 static inline void x6100_control_ptt_set(bool on)        { x6200_control_ptt_set(on); }

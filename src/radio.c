@@ -89,6 +89,7 @@ static void on_change_uint32(Subject *subj, void *user_data);
 static void on_change_int32(Subject *subj, void *user_data);
 static void on_change_uint16(Subject *subj, void *user_data);
 static void on_change_uint8(Subject *subj, void *user_data);
+static void on_change_int8(Subject *subj, void *user_data);
 static void on_volume_change(Subject *subj, void *user_data);
 static void on_change_squelch(Subject *subj, void *user_data);
 
@@ -437,6 +438,26 @@ void radio_start() {
         subject_subscribe_and_notify((Subject*)cfg.dsp.cessb_power_up(), on_change_float, x6100_control_cessb_power_up_set);
     }
 
+    /* Equalizer: RX general, RX WFM and MIC are independent five-band sets. */
+    subject_subscribe_and_notify((Subject*)cfg.eq.rx.en(), on_change_bool, x6100_control_rx_eq_set);
+    subject_subscribe_and_notify((Subject*)cfg.eq.rx.p1(), on_change_int8, x6100_control_rx_eq_p1_set);
+    subject_subscribe_and_notify((Subject*)cfg.eq.rx.p2(), on_change_int8, x6100_control_rx_eq_p2_set);
+    subject_subscribe_and_notify((Subject*)cfg.eq.rx.p3(), on_change_int8, x6100_control_rx_eq_p3_set);
+    subject_subscribe_and_notify((Subject*)cfg.eq.rx.p4(), on_change_int8, x6100_control_rx_eq_p4_set);
+    subject_subscribe_and_notify((Subject*)cfg.eq.rx.p5(), on_change_int8, x6100_control_rx_eq_p5_set);
+    subject_subscribe_and_notify((Subject*)cfg.eq.rx_wfm.en(), on_change_bool, x6100_control_rx_eq_wfm_set);
+    subject_subscribe_and_notify((Subject*)cfg.eq.rx_wfm.p1(), on_change_int8, x6100_control_rx_eq_wfm_p1_set);
+    subject_subscribe_and_notify((Subject*)cfg.eq.rx_wfm.p2(), on_change_int8, x6100_control_rx_eq_wfm_p2_set);
+    subject_subscribe_and_notify((Subject*)cfg.eq.rx_wfm.p3(), on_change_int8, x6100_control_rx_eq_wfm_p3_set);
+    subject_subscribe_and_notify((Subject*)cfg.eq.rx_wfm.p4(), on_change_int8, x6100_control_rx_eq_wfm_p4_set);
+    subject_subscribe_and_notify((Subject*)cfg.eq.rx_wfm.p5(), on_change_int8, x6100_control_rx_eq_wfm_p5_set);
+    subject_subscribe_and_notify((Subject*)cfg.eq.mic.en(), on_change_bool, x6100_control_mic_eq_set);
+    subject_subscribe_and_notify((Subject*)cfg.eq.mic.p1(), on_change_int8, x6100_control_mic_eq_p1_set);
+    subject_subscribe_and_notify((Subject*)cfg.eq.mic.p2(), on_change_int8, x6100_control_mic_eq_p2_set);
+    subject_subscribe_and_notify((Subject*)cfg.eq.mic.p3(), on_change_int8, x6100_control_mic_eq_p3_set);
+    subject_subscribe_and_notify((Subject*)cfg.eq.mic.p4(), on_change_int8, x6100_control_mic_eq_p4_set);
+    subject_subscribe_and_notify((Subject*)cfg.eq.mic.p5(), on_change_int8, x6100_control_mic_eq_p5_set);
+
     subject_subscribe_and_notify((Subject*)cfg.cw.key_tone(), on_change_uint16, x6100_control_key_tone_set);
     subject_subscribe_and_notify((Subject*)cfg.cw.key_speed(), on_change_uint8, x6100_control_key_speed_set);
     subject_subscribe_and_notify((Subject*)cfg.cw.key_mode(), on_change_uint8, x6100_control_key_mode_set);
@@ -762,6 +783,13 @@ static void on_change_uint8(Subject *subj, void *user_data) {
     int32_t new_val = subject_i_get((SubjectInt*)subj);
     void (*fn)(uint8_t) = (void (*)(uint8_t))user_data;
     WITH_RADIO_LOCK(fn(new_val));
+}
+
+/* EQ bands are signed (-10..10); the hardware setters take int8_t. */
+static void on_change_int8(Subject *subj, void *user_data) {
+    int32_t new_val = subject_i_get((SubjectInt*)subj);
+    void (*fn)(int8_t) = (void (*)(int8_t))user_data;
+    WITH_RADIO_LOCK(fn((int8_t)new_val));
 }
 
 

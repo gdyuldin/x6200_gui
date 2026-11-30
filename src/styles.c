@@ -113,6 +113,16 @@ void styles_init(themes_t theme) {
     lv_style_set_bg_opa(&style.freq_bounds, LV_OPA_40);
     lv_style_set_radius(&style.freq_bounds, 5);
 
+    /* Equalizer dialog panel: a semi-transparent box over the main screen. */
+    lv_style_init(&style.eq);
+    lv_style_set_bg_color(&style.eq, lv_color_black());
+    lv_style_set_bg_opa(&style.eq, LV_OPA_80);
+    lv_style_set_border_width(&style.eq, 2);
+    lv_style_set_border_color(&style.eq, lv_color_hex(0x808080));
+    lv_style_set_border_opa(&style.eq, LV_OPA_90);
+    lv_style_set_text_font(&style.eq, &sony_28);
+    lv_style_set_text_color(&style.eq, lv_color_white());
+
     /* Buttons */
     lv_style_init(&style.btn.base);
     lv_style_set_text_font(&style.btn.base, &sony_30);

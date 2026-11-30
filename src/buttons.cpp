@@ -181,6 +181,9 @@ static button_data_t btn_flt_low  = make_encoder_btn(filter_low_label_getter, CT
 static button_data_t btn_flt_high = make_encoder_btn(filter_high_label_getter, CTRL_FILTER_HIGH, (Subject*)cfg.filter.high());
 static button_data_t btn_flt_bw   = make_encoder_btn(filter_bw_label_getter, CTRL_FILTER_BW, (Subject*)cfg.filter.bw());
 static button_data_t btn_flt_shift = make_encoder_btn(filter_shift_label_getter, CTRL_CW_FILTER_SHIFT, (Subject*)cfg.filter.shift());
+/* DFL page slot 2: opens the equalizer window (both rings are then owned by
+ * the dialog, so this button must survive page_dfl_sync). */
+static button_data_t btn_eq = make_app_btn("Eq", ACTION_APP_EQ);
 static button_data_t btn_mic_sel   = make_encoder_btn(mic_sel_label_getter, CTRL_MIC, (Subject*)cfg.mic());
 static button_data_t btn_hmic_gain = make_encoder_btn(h_mic_gain_label_getter, CTRL_HMIC, (Subject*)cfg.hmic());
 static button_data_t btn_imic_hain = make_encoder_btn(i_mic_gain_label_getter, CTRL_IMIC, (Subject*)cfg.imic());
@@ -490,11 +493,11 @@ static buttons_page_t page_dfn_3 = {
     {&btn_dfn_p3, &btn_nr, &btn_nr_level}
 };
 
-/* DFL page (filter). The two visible rows follow the mode: non-CW shows the
- * low/high edges, CW shows the shift/width pair. The remaining slots stay NULL
- * so only the two settings that apply are shown. */
+/* DFL page (filter). Slots 0/1 follow the mode: non-CW shows the low/high
+ * edges, CW shows the shift/width pair. Slot 2 is the Eq app button, kept on
+ * every mode change; slots 3/4 stay empty. */
 static buttons_page_t page_dfl_1 = {
-    {&btn_flt_low, &btn_flt_high, NULL, NULL, NULL}
+    {&btn_flt_low, &btn_flt_high, &btn_eq, NULL, NULL}
 };
 
 static bool dfl_filter_is_cw() {
@@ -510,7 +513,7 @@ static void page_dfl_sync() {
         page_dfl_1.items[0] = &btn_flt_low;
         page_dfl_1.items[1] = &btn_flt_high;
     }
-    page_dfl_1.items[2] = NULL;
+    page_dfl_1.items[2] = &btn_eq;
     page_dfl_1.items[3] = NULL;
     page_dfl_1.items[4] = NULL;
 }

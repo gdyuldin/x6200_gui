@@ -45,6 +45,7 @@
 #include "broadcast_db.h"
 #include "broadcast_overlay.h"
 #include "dialog_gps.h"
+#include "dialog_eq.h"
 #include "dialog_qth.h"
 #include "dialog_recorder.h"
 #include "dialog_callsign.h"
@@ -221,6 +222,11 @@ void main_screen_start_app(press_action_t app_action) {
         case ACTION_APP_GPS:
             dialog_construct(dialog_gps, obj);
             voice_say_text_fmt("GPS window");
+            break;
+
+        case ACTION_APP_EQ:
+            dialog_construct(dialog_eq, obj);
+            voice_say_text_fmt("EQ window");
             break;
 
         case ACTION_APP_RECORDER:

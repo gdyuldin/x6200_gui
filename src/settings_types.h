@@ -68,6 +68,9 @@ typedef enum {
     ACTION_APP_JTTY = 118,
     /* DSC: APP menu only, not a long-press action */
     ACTION_APP_DSC = 119,
+    /* Equalizer: DFL page only, not a long-press action, so its number is
+     * never stored (kept for the never-reuse rule). */
+    ACTION_APP_EQ = 120,
 } press_action_t;
 
 typedef enum {

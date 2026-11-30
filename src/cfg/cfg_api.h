@@ -365,6 +365,21 @@ typedef struct {
 } cfg_cw_refs_t;
 
 typedef struct {
+    ParamInt *(*en)(void); /* eq_*_en */
+    ParamInt *(*p1)(void); /* eq_*_p1 */
+    ParamInt *(*p2)(void); /* eq_*_p2 */
+    ParamInt *(*p3)(void); /* eq_*_p3 */
+    ParamInt *(*p4)(void); /* eq_*_p4 */
+    ParamInt *(*p5)(void); /* eq_*_p5 */
+} cfg_eq_band_refs_t;
+
+typedef struct {
+    cfg_eq_band_refs_t rx; /* eq_rx_* */
+    cfg_eq_band_refs_t rx_wfm; /* eq_rx_wfm_* */
+    cfg_eq_band_refs_t mic; /* eq_mic_* */
+} cfg_eq_refs_t;
+
+typedef struct {
     ParamInt *(*hang)(void); /* p_agc_hang */
     ParamInt *(*threshold)(void); /* p_agc_threshold */
     ParamInt *(*slope)(void); /* p_agc_slope */
@@ -476,6 +491,7 @@ typedef struct {
     cfg_cw_refs_t cw;
     cfg_agc_refs_t agc;
     cfg_dsp_refs_t dsp;
+    cfg_eq_refs_t eq;
     cfg_band_refs_t band;
     cfg_mode_refs_t mode;
     cfg_filter_refs_t filter;

@@ -36,6 +36,7 @@ target_sources(${PROJECT_NAME} PUBLIC
     ui_list.c app_info.c
     app_radio.c
     dialog.c dialog_swrscan.c
+    dialog_eq.cpp
     dxcc.c
     dialog_ft8.c dialog_freq.c dialog_gps.c dialog_msg_cw.c
     ft8_ui/table_view.c ft8_ui/map_view.c

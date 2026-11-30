@@ -95,6 +95,7 @@ src/radio.c
 src/radio.h
 src/port/radio_caps.c
 src/port/radio_caps.h
+src/port/compat/
 src/app_radio.c
 src/app_radio.h
 src/app_ports.cpp
@@ -226,6 +227,8 @@ src/main_screen.c
 src/main_screen.h
 src/buttons.cpp
 src/buttons.h
+src/dialog_eq.cpp
+src/dialog_eq.h
 src/controls.cpp
 src/controls.h
 src/knobs.cpp

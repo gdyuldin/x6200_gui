@@ -107,6 +107,26 @@ static ParamInt *cfg_tx_filter_high(void) { return param_ref<ParamInt>(cfg_insta
 static ParamInt *cfg_cessb_on(void) { return param_ref<ParamInt>(cfg_instance().p_cessb_on); }
 static ParamFloat *cfg_cessb_power_up(void) { return param_ref<ParamFloat>(cfg_instance().p_cessb_power_up); }
 
+// --- Equalizer (RX / RX WFM / MIC) ---
+static ParamInt *cfg_eq_rx_en(void) { return param_ref<ParamInt>(cfg_instance().p_eq_rx_en); }
+static ParamInt *cfg_eq_rx_p1(void) { return param_ref<ParamInt>(cfg_instance().p_eq_rx_p1); }
+static ParamInt *cfg_eq_rx_p2(void) { return param_ref<ParamInt>(cfg_instance().p_eq_rx_p2); }
+static ParamInt *cfg_eq_rx_p3(void) { return param_ref<ParamInt>(cfg_instance().p_eq_rx_p3); }
+static ParamInt *cfg_eq_rx_p4(void) { return param_ref<ParamInt>(cfg_instance().p_eq_rx_p4); }
+static ParamInt *cfg_eq_rx_p5(void) { return param_ref<ParamInt>(cfg_instance().p_eq_rx_p5); }
+static ParamInt *cfg_eq_rx_wfm_en(void) { return param_ref<ParamInt>(cfg_instance().p_eq_rx_wfm_en); }
+static ParamInt *cfg_eq_rx_wfm_p1(void) { return param_ref<ParamInt>(cfg_instance().p_eq_rx_wfm_p1); }
+static ParamInt *cfg_eq_rx_wfm_p2(void) { return param_ref<ParamInt>(cfg_instance().p_eq_rx_wfm_p2); }
+static ParamInt *cfg_eq_rx_wfm_p3(void) { return param_ref<ParamInt>(cfg_instance().p_eq_rx_wfm_p3); }
+static ParamInt *cfg_eq_rx_wfm_p4(void) { return param_ref<ParamInt>(cfg_instance().p_eq_rx_wfm_p4); }
+static ParamInt *cfg_eq_rx_wfm_p5(void) { return param_ref<ParamInt>(cfg_instance().p_eq_rx_wfm_p5); }
+static ParamInt *cfg_eq_mic_en(void) { return param_ref<ParamInt>(cfg_instance().p_eq_mic_en); }
+static ParamInt *cfg_eq_mic_p1(void) { return param_ref<ParamInt>(cfg_instance().p_eq_mic_p1); }
+static ParamInt *cfg_eq_mic_p2(void) { return param_ref<ParamInt>(cfg_instance().p_eq_mic_p2); }
+static ParamInt *cfg_eq_mic_p3(void) { return param_ref<ParamInt>(cfg_instance().p_eq_mic_p3); }
+static ParamInt *cfg_eq_mic_p4(void) { return param_ref<ParamInt>(cfg_instance().p_eq_mic_p4); }
+static ParamInt *cfg_eq_mic_p5(void) { return param_ref<ParamInt>(cfg_instance().p_eq_mic_p5); }
+
 // --- BAND params ---
 static ParamInt *cfg_band_current_vfo(void) { return param_ref<ParamInt>(cfg_instance().p_band_current_vfo); }
 static ParamInt *cfg_band_if_shift(void) { return param_ref<ParamInt>(cfg_instance().p_band_if_shift); }
@@ -379,6 +399,32 @@ extern "C" const cfg_refs_t cfg = {
         .tx_filter_high = &cfg_tx_filter_high,
         .cessb_on = &cfg_cessb_on,
         .cessb_power_up = &cfg_cessb_power_up,
+    },
+    .eq = {
+        .rx = {
+            .en = &cfg_eq_rx_en,
+            .p1 = &cfg_eq_rx_p1,
+            .p2 = &cfg_eq_rx_p2,
+            .p3 = &cfg_eq_rx_p3,
+            .p4 = &cfg_eq_rx_p4,
+            .p5 = &cfg_eq_rx_p5,
+        },
+        .rx_wfm = {
+            .en = &cfg_eq_rx_wfm_en,
+            .p1 = &cfg_eq_rx_wfm_p1,
+            .p2 = &cfg_eq_rx_wfm_p2,
+            .p3 = &cfg_eq_rx_wfm_p3,
+            .p4 = &cfg_eq_rx_wfm_p4,
+            .p5 = &cfg_eq_rx_wfm_p5,
+        },
+        .mic = {
+            .en = &cfg_eq_mic_en,
+            .p1 = &cfg_eq_mic_p1,
+            .p2 = &cfg_eq_mic_p2,
+            .p3 = &cfg_eq_mic_p3,
+            .p4 = &cfg_eq_mic_p4,
+            .p5 = &cfg_eq_mic_p5,
+        },
     },
     .band = {
         .current_vfo = &cfg_band_current_vfo,

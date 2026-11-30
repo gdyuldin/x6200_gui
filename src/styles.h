@@ -60,6 +60,8 @@ typedef struct {
 
     lv_style_t freq_bounds;
 
+    lv_style_t eq;
+
     struct {
         lv_style_t base;
         lv_style_t active;
