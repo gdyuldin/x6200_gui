@@ -109,10 +109,10 @@
  * for them, window open or not. One "pactl list short sinks". */
 #define BG_POLL_S       3
 
-/* cfg.volume runs 0..55 (radio_change_vol). It is mapped linearly onto
+/* cfg.volume runs 0..100 (radio_change_vol). It is mapped linearly onto
  * the PulseAudio volume scale, which is already perceptual (cubic), as
  * pactl's percent is. */
-#define RADIO_VOL_MAX   55
+#define RADIO_VOL_MAX   100
 
 typedef enum {
     CMD_NONE = 0,

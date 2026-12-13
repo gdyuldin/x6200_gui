@@ -698,7 +698,7 @@ TEST_CASE("parameter validators clamp out-of-range values on set", "[manager]") 
 
     // Clamping validators bound the documented ranges.
     mgr.p_volume.set(500);
-    REQUIRE(mgr.p_volume.get() == 55);
+    REQUIRE(mgr.p_volume.get() == 100);
 
     mgr.p_squelch.set(-50);
     REQUIRE(mgr.p_squelch.get() == 0);
@@ -718,8 +718,8 @@ TEST_CASE("numeric validators clamp to the UI-derived ranges", "[manager][valida
     mgr.init_load();
 
     // Exceptions (ranges NOT taken from the UI clip).
-    mgr.p_volume.set(500);                      // CTRL_VOL 0..55
-    REQUIRE(mgr.p_volume.get() == 55);
+    mgr.p_volume.set(500);                      // CTRL_VOL 0..100
+    REQUIRE(mgr.p_volume.get() == 100);
     mgr.p_pwr.set(-5.0f);                       // CTRL_PWR 0.1..8 (UI min was 0.0)
     REQUIRE(mgr.p_pwr.get() == 0.1f);
     mgr.p_imic.set(200);                        // CTRL_IMIC 0..50 (UI max was 35)
@@ -744,8 +744,8 @@ TEST_CASE("numeric validators clamp to the UI-derived ranges", "[manager][valida
     REQUIRE(mgr.p_comp.get() == 8);
     mgr.p_ant_id.set(99);                       // 0..5
     REQUIRE(mgr.p_ant_id.get() == 5);
-    mgr.p_nr_level.set(999);                    // 0..60
-    REQUIRE(mgr.p_nr_level.get() == 60);
+    mgr.p_nr_level.set(999);                    // 0..100
+    REQUIRE(mgr.p_nr_level.get() == 100);
     REQUIRE(mgr.p_agc_threshold.get() == 16);   // default
     mgr.p_agc_threshold.set(99);                // 0..50
     REQUIRE(mgr.p_agc_threshold.get() == 50);
@@ -804,17 +804,17 @@ TEST_CASE("set to an already-clamped value does not enqueue a write", "[manager]
     store_save<int32_t>(StorageType::GLOBAL, 0, "band_id", 5);
     mgr.init_load();
 
-    // 500 clamps to 55; pending write holds 55.
+    // 500 clamps to 100; pending write holds 100.
     mgr.p_volume.set(500);
     REQUIRE(
         PendingWritesTestAccess::peek_int(mgr.pending_writes_, StorageKey{StorageType::GLOBAL, 0, "vol"}).value() ==
-        55);
+        100);
 
-    // Setting 55 again is already the clamped value -> no change -> no write.
-    mgr.p_volume.set(55);
+    // Setting 100 again is already the clamped value -> no change -> no write.
+    mgr.p_volume.set(100);
     REQUIRE(
         PendingWritesTestAccess::peek_int(mgr.pending_writes_, StorageKey{StorageType::GLOBAL, 0, "vol"}).value() ==
-        55);
+        100);
 }
 
 TEST_CASE("encoder_bind round-trip via DB", "[manager]") {

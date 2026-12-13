@@ -478,22 +478,13 @@ static x6100_mode_t get_next_mode_ssb(bool long_press) {
     return mode;
 }
 
-static void change_mode(keypad_key_t key, keypad_state_t state) {
-    switch (state) {
-        case KEYPAD_LONG:
-        case KEYPAD_RELEASE:
-            break;
-        default:
-            return;
-    }
-
-    // Define mode->text struct
+static void mode_say(x6100_mode_t mode) {
     typedef struct {
         x6100_mode_t    mode;
         const char*     msg;
     } mode_text_t;
 
-    mode_text_t modes_text[] = {
+    static const mode_text_t modes_text[] = {
         {.mode=x6100_mode_wfm, .msg="W F M modulation"},
         {.mode=x6100_mode_nfm, .msg="N F M modulation"},
         {.mode=x6100_mode_sam, .msg="S A M modulation"},
@@ -506,7 +497,23 @@ static void change_mode(keypad_key_t key, keypad_state_t state) {
         {.mode=x6100_mode_usb, .msg="USB modulation"},
     };
 
-    // find next mode
+    for (size_t i = 0; i < sizeof(modes_text)/sizeof(modes_text[0]); i++) {
+        if (modes_text[i].mode == mode) {
+            voice_say_text_fmt(modes_text[i].msg);
+            break;
+        }
+    }
+}
+
+static void change_mode(keypad_key_t key, keypad_state_t state) {
+    switch (state) {
+        case KEYPAD_LONG:
+        case KEYPAD_RELEASE:
+            break;
+        default:
+            return;
+    }
+
     x6100_mode_t    next_mode;
     switch (key) {
         case KEYPAD_MODE_AM:
@@ -519,15 +526,36 @@ static void change_mode(keypad_key_t key, keypad_state_t state) {
             next_mode = get_next_mode_ssb(state == KEYPAD_LONG);
             break;
         default:
+            return;
+    }
+
+    mode_say(next_mode);
+    cparam_i_set(cfg.cur.mode(), next_mode);
+}
+
+static void mode_step(void) {
+    x6100_mode_t    mode = cparam_i_get(cfg.cur.mode());
+    x6100_mode_t    next_mode;
+
+    switch (mode) {
+        case x6100_mode_am:
+        case x6100_mode_sam:
+        case x6100_mode_nfm:
+        case x6100_mode_wfm:
+            next_mode = get_next_mode_am_fm(false);
+            break;
+
+        case x6100_mode_cw:
+        case x6100_mode_cwr:
+            next_mode = get_next_mode_cw(false);
+            break;
+
+        default:
+            next_mode = get_next_mode_ssb(false);
             break;
     }
 
-    for (size_t i = 0; i < sizeof(modes_text)/sizeof(modes_text[0]); i++) {
-        if (modes_text[i].mode == next_mode) {
-            voice_say_text_fmt(modes_text[i].msg);
-            break;
-        }
-    }
+    mode_say(next_mode);
     cparam_i_set(cfg.cur.mode(), next_mode);
 }
 
@@ -554,13 +582,17 @@ static void keypad_pre(const event_keypad_t *kp) {
     }
 }
 
-static void keypad_band(const event_keypad_t *kp, bool up) {
-    if (kp->state == KEYPAD_RELEASE) {
+static void band_step(keypad_state_t state, bool up) {
+    if (state == KEYPAD_RELEASE) {
         if (!lm_get_band()) {
             cfg_band_load_next(up);
         }
         dialog_send(up ? EVENT_BAND_UP : EVENT_BAND_DOWN, NULL);
     }
+}
+
+static void keypad_band(const event_keypad_t *kp, bool up) {
+    band_step(kp->state, up);
 }
 
 static void keypad_mode(const event_keypad_t *kp) {
@@ -695,9 +727,9 @@ static void keypad_msg(const event_keypad_t *kp) {
     }
 }
 
-static void keypad_ab(const event_keypad_t *kp) {
+static void ab_step(keypad_state_t state) {
     if (!lm_get_ab()) {
-        if (kp->state == KEYPAD_RELEASE) {
+        if (state == KEYPAD_RELEASE) {
             x6100_vfo_t new_vfo = radio_toggle_vfo();
 
             spectrum_clear();
@@ -707,7 +739,7 @@ static void keypad_ab(const event_keypad_t *kp) {
                 const char *vfo_id_str = new_vfo == X6100_VFO_A ? "A" : "B";
                 msg_tiny_set_text_fmt("%s: %s", prefix, vfo_id_str);
             }
-        } else if (kp->state == KEYPAD_LONG) {
+        } else if (state == KEYPAD_LONG) {
             x6100_vfo_t cur_vfo = param_i_get(cfg.band.current_vfo());
             cfg_band_vfo_copy();
             // radio_vfo_set();
@@ -715,6 +747,10 @@ static void keypad_ab(const event_keypad_t *kp) {
             voice_say_text_fmt("V F O cloned %s", cur_vfo == X6100_VFO_A ? "from A to B" : "from B to A");
         }
     }
+}
+
+static void keypad_ab(const event_keypad_t *kp) {
+    ab_step(kp->state);
 }
 
 static void keypad_power(const event_keypad_t *kp) {
@@ -887,6 +923,16 @@ static void main_screen_keypad_cb(lv_event_t *e) {
     }
 }
 
+static keypad_state_t keypad_state_from_hkey(hkey_state_t state) {
+    switch (state) {
+        case HKEY_PRESS:        return KEYPAD_PRESS;
+        case HKEY_RELEASE:      return KEYPAD_RELEASE;
+        case HKEY_LONG:         return KEYPAD_LONG;
+        case HKEY_LONG_RELEASE: return KEYPAD_LONG_RELEASE;
+    }
+    return KEYPAD_RELEASE;
+}
+
 static void main_screen_hkey_cb(lv_event_t * e) {
     event_hkey_t *hkey = lv_event_get_param(e);
 
@@ -1015,6 +1061,44 @@ static void main_screen_hkey_cb(lv_event_t * e) {
                 main_screen_action(param_i_get(cfg.keys.press_f2()));
             } else if (hkey->state == HKEY_LONG) {
                 main_screen_action(param_i_get(cfg.keys.long_f2()));
+            }
+            break;
+
+        case HKEY_F3:
+            if (hkey->state == HKEY_RELEASE) {
+                main_screen_action(param_i_get(cfg.keys.press_f3()));
+            } else if (hkey->state == HKEY_LONG) {
+                main_screen_action(param_i_get(cfg.keys.long_f3()));
+            }
+            break;
+
+        case HKEY_BAND_UP:
+            band_step(keypad_state_from_hkey(hkey->state), true);
+            break;
+
+        case HKEY_BAND_DOWN:
+            band_step(keypad_state_from_hkey(hkey->state), false);
+            break;
+
+        case HKEY_AB:
+            ab_step(keypad_state_from_hkey(hkey->state));
+            break;
+
+        case HKEY_VOL_UP:
+            if (hkey->state == HKEY_RELEASE) {
+                radio_change_vol(+1);
+            }
+            break;
+
+        case HKEY_VOL_DOWN:
+            if (hkey->state == HKEY_RELEASE) {
+                radio_change_vol(-1);
+            }
+            break;
+
+        case HKEY_MODE:
+            if (hkey->state == HKEY_RELEASE && !lm_get_mode()) {
+                mode_step();
             }
             break;
 

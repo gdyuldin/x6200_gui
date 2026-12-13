@@ -263,8 +263,10 @@ typedef struct {
     ParamInt *(*long_dfl)(void); /* p_long_dfl */
     ParamInt *(*press_f1)(void); /* p_press_f1 */
     ParamInt *(*press_f2)(void); /* p_press_f2 */
+    ParamInt *(*press_f3)(void); /* p_press_f3 */
     ParamInt *(*long_f1)(void); /* p_long_f1 */
     ParamInt *(*long_f2)(void); /* p_long_f2 */
+    ParamInt *(*long_f3)(void); /* p_long_f3 */
 } cfg_keys_refs_t;
 
 typedef struct {

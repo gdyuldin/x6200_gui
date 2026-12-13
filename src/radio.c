@@ -606,7 +606,7 @@ uint16_t radio_change_vol(int16_t df) {
 
     mute = false;
 
-    uint16_t new_val = limit(vol + df, 0, 55);
+    uint16_t new_val = limit(vol + df, 0, 100);
 
     if (new_val != vol) {
         param_i_set(cfg.volume(), new_val);
@@ -1299,7 +1299,8 @@ static bool radio_tick() {
                 break;
 
             case RADIO_POWEROFF:
-                x6100_control_poweroff();
+                /* Send poweroff to init process */
+                kill(1, SIGUSR2);
                 state = RADIO_OFF;
                 break;
 

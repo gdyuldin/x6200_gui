@@ -216,8 +216,10 @@ static ParamInt *cfg_long_dfn(void) { return param_ref<ParamInt>(cfg_instance().
 static ParamInt *cfg_long_dfl(void) { return param_ref<ParamInt>(cfg_instance().p_long_dfl); }
 static ParamInt *cfg_press_f1(void) { return param_ref<ParamInt>(cfg_instance().p_press_f1); }
 static ParamInt *cfg_press_f2(void) { return param_ref<ParamInt>(cfg_instance().p_press_f2); }
+static ParamInt *cfg_press_f3(void) { return param_ref<ParamInt>(cfg_instance().p_press_f3); }
 static ParamInt *cfg_long_f1(void) { return param_ref<ParamInt>(cfg_instance().p_long_f1); }
 static ParamInt *cfg_long_f2(void) { return param_ref<ParamInt>(cfg_instance().p_long_f2); }
+static ParamInt *cfg_long_f3(void) { return param_ref<ParamInt>(cfg_instance().p_long_f3); }
 static ParamInt *cfg_charger(void) { return param_ref<ParamInt>(cfg_instance().p_charger); }
 static ParamInt *cfg_line_in(void) { return param_ref<ParamInt>(cfg_instance().p_line_in); }
 static ParamInt *cfg_line_out(void) { return param_ref<ParamInt>(cfg_instance().p_line_out); }
@@ -513,8 +515,10 @@ extern "C" const cfg_refs_t cfg = {
         .long_dfl = &cfg_long_dfl,
         .press_f1 = &cfg_press_f1,
         .press_f2 = &cfg_press_f2,
+        .press_f3 = &cfg_press_f3,
         .long_f1 = &cfg_long_f1,
         .long_f2 = &cfg_long_f2,
+        .long_f3 = &cfg_long_f3,
     },
     .radio = {
         .charger = &cfg_charger,

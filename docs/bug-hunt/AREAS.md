@@ -76,6 +76,8 @@ src/clock.c
 src/clock.h
 src/hkey.c
 src/hkey.h
+src/port/hkey_map.c
+src/port/hkey_map.h
 ```
 
 ### A02 · The radio: base board link, PTT, GPS

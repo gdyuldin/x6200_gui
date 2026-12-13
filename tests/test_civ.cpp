@@ -437,9 +437,9 @@ TEST_CASE("C_CTL_LVL volume read", "[cat]") {
     CivTxPacker packer(txBuf, 0xE0, LOCAL_ADDRESS);
     auto sv = process_civ_message(req, packer);
 
-    // 30 * 255 / 55 = 139 -> BE BCD 0x01 0x39
+    // 30 * 255 / 100 = 76 -> BE BCD 0x00 0x76
     REQUIRE(to_bytes(sv) == std::vector<uint8_t>({
-        0xFE, 0xFE, 0xE0, LOCAL_ADDRESS, C_CTL_LVL, 0x01, 0x01, 0x39, 0xFD
+        0xFE, 0xFE, 0xE0, LOCAL_ADDRESS, C_CTL_LVL, 0x01, 0x00, 0x76, 0xFD
     }));
 }
 

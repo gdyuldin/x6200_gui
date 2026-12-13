@@ -648,7 +648,7 @@ std::string_view handle_ctl_lvl_x14(const CivPacketView &request, CivTxPacker &r
         auto after_cmd = resp.set_command(request.get_command()).set_subcommand(subcmd);
         switch (subcmd) {
             case 0x01: // Get AF level
-                to_bcd_be(bcd, cfg.volume()->get() * 255 / 55, 3);
+                to_bcd_be(bcd, cfg.volume()->get() * 255 / 100, 3);
                 break;
             case 0x02: // Get RF gain
                 to_bcd_be(bcd, cfg.rfgain()->get() * 255 / 100, 3);
@@ -676,7 +676,7 @@ std::string_view handle_ctl_lvl_x14(const CivPacketView &request, CivTxPacker &r
         auto bcd_val = from_bcd_be(request.get_subcommand_data(), 3);
         switch (subcmd) {
             case 0x01: // Set AF level
-                cfg.volume()->set(bcd_val * 55 / 255);
+                cfg.volume()->set(bcd_val * 100 / 255);
                 break;
             case 0x02: // Set RF gain
                 cfg.rfgain()->set(bcd_val * 100 / 255);

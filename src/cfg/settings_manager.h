@@ -75,7 +75,7 @@ class SettingsManager {
     // --- GLOBAL params (flat `params` table) ---
     // General
     // clang-format off
-    Parameter<int32_t> p_volume{"vol", 30, 0, 55,
+    Parameter<int32_t> p_volume{"vol", 30, 0, 100,
         StorageType::GLOBAL, pending_writes_, &global_params_};
     Parameter<float> p_pwr{"pwr", 5.0f, 0.1f, 8.0f,
         StorageType::GLOBAL, pending_writes_, &global_params_, 0, 10};
@@ -224,7 +224,7 @@ class SettingsManager {
         StorageType::GLOBAL, pending_writes_, &global_params_};
     Parameter<int32_t> p_nr{"nr", false, 0, 1,
         StorageType::GLOBAL, pending_writes_, &global_params_};
-    Parameter<int32_t> p_nr_level{"nr_level", 0, 0, 60,
+    Parameter<int32_t> p_nr_level{"nr_level", 0, 0, 100,
         StorageType::GLOBAL, pending_writes_, &global_params_};
 
     // DSP custom
@@ -493,9 +493,13 @@ class SettingsManager {
         StorageType::GLOBAL, pending_writes_, {}, &global_params_};
     Parameter<int32_t> p_press_f2{"press_f2", ACTION_NONE, {},
         StorageType::GLOBAL, pending_writes_, {}, &global_params_};
+    Parameter<int32_t> p_press_f3{"press_f3", ACTION_NONE, {},
+        StorageType::GLOBAL, pending_writes_, {}, &global_params_};
     Parameter<int32_t> p_long_f1{"long_f1", ACTION_STEP_DOWN, {},
         StorageType::GLOBAL, pending_writes_, {}, &global_params_};
     Parameter<int32_t> p_long_f2{"long_f2", ACTION_NONE, {},
+        StorageType::GLOBAL, pending_writes_, {}, &global_params_};
+    Parameter<int32_t> p_long_f3{"long_f3", ACTION_NONE, {},
         StorageType::GLOBAL, pending_writes_, {}, &global_params_};
 
     // Radio hardware settings

@@ -85,6 +85,13 @@ typedef enum {
     HKEY_FIL,
     HKEY_GENE,
     HKEY_FINP,
+    HKEY_HOME,
+    HKEY_BAND_UP,
+    HKEY_BAND_DOWN,
+    HKEY_F3,
+    HKEY_VOL_UP,
+    HKEY_VOL_DOWN,
+    HKEY_AB,
 
     HKEY_UNKNOWN,
 } hkey_t;

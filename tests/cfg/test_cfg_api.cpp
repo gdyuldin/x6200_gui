@@ -250,19 +250,19 @@ TEST_CASE("cfg_api set runs the validator and persists via flush", "[cfg_api]") 
     prime_band(db.db, 5);
     cfg_api_init(nullptr);
 
-    // 150 is outside the 0..55 volume range -> clamped by the validator.
+    // 150 is outside the 0..100 volume range -> clamped by the validator.
     // Set a distinct low value first so the clamped change is detected even if
-    // a prior test in the same binary left the global volume at 55.
+    // a prior test in the same binary left the global volume at 100.
     param_i_set(cfg.volume(), 10);
     param_i_set(cfg.volume(), 150);
-    REQUIRE(param_i_get(cfg.volume()) == 55);
+    REQUIRE(param_i_get(cfg.volume()) == 100);
 
     // The value is queued, not yet in the DB.
-    REQUIRE(store_load<int32_t>(StorageType::GLOBAL, 0, "vol") != 55);
+    REQUIRE(store_load<int32_t>(StorageType::GLOBAL, 0, "vol") != 100);
 
     cfg_api_flush_all();
 
-    REQUIRE(store_load<int32_t>(StorageType::GLOBAL, 0, "vol") == 55);
+    REQUIRE(store_load<int32_t>(StorageType::GLOBAL, 0, "vol") == 100);
 }
 
 TEST_CASE("cfg.cur.fg_freq() mirrors the active VFO and writes back through reverse fn", "[cfg_api]") {
