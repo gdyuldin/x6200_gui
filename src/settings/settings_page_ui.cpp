@@ -135,9 +135,9 @@ static void make_long_action(SettingsPage &page) {
     }
 }
 
-/***** HMIC F1, F2 ACTIONS *****/
+/***** HMIC F1, F2, F3 ACTIONS *****/
 
-static action_items_t hmic_action_items[] = {
+static action_items_t hmic_press_action_items[] = {
     {.label = " None ",            .action = ACTION_NONE      },
     {.label = " Recorder on/off ", .action = ACTION_RECORDER  },
     {.label = " Mute ",            .action = ACTION_MUTE      },
@@ -147,29 +147,55 @@ static action_items_t hmic_action_items[] = {
     {.label = " Battery info ",    .action = ACTION_BAT_INFO  },
     {.label = " NR toggle ",       .action = ACTION_NR_TOGGLE },
     {.label = " NB toggle ",       .action = ACTION_NB_TOGGLE },
+    {.label = " AGC ",             .action = ACTION_AGC       },
+    {.label = " ATT ",             .action = ACTION_ATT       },
+    {.label = " PRE ",             .action = ACTION_PRE       },
     {.label = NULL,                .action = ACTION_NONE      }
 };
 
-static ParamInt *hmic_action_params[4];
+/* AGC steps through its modes on every press, so it is kept off the long rows. */
+static action_items_t hmic_long_action_items[] = {
+    {.label = " None ",            .action = ACTION_NONE      },
+    {.label = " Recorder on/off ", .action = ACTION_RECORDER  },
+    {.label = " Mute ",            .action = ACTION_MUTE      },
+    {.label = " Step up ",         .action = ACTION_STEP_UP   },
+    {.label = " Step down ",       .action = ACTION_STEP_DOWN },
+    {.label = " Voice mode ",      .action = ACTION_VOICE_MODE},
+    {.label = " Battery info ",    .action = ACTION_BAT_INFO  },
+    {.label = " NR toggle ",       .action = ACTION_NR_TOGGLE },
+    {.label = " NB toggle ",       .action = ACTION_NB_TOGGLE },
+    {.label = " ATT ",             .action = ACTION_ATT       },
+    {.label = " PRE ",             .action = ACTION_PRE       },
+    {.label = NULL,                .action = ACTION_NONE      }
+};
+
+typedef struct {
+    ParamInt       *param;
+    action_items_t *items;
+} hmic_action_t;
+
+static hmic_action_t hmic_actions[6];
 
 static void hmic_action_update_cb(lv_event_t *e) {
-    lv_obj_t  *obj   = lv_event_get_target(e);
-    ParamInt **param = (ParamInt **)lv_event_get_user_data(e);
-    uint8_t    val   = hmic_action_items[lv_dropdown_get_selected(obj)].action;
+    lv_obj_t      *obj    = lv_event_get_target(e);
+    hmic_action_t *action = (hmic_action_t *)lv_event_get_user_data(e);
+    uint8_t        val    = action->items[lv_dropdown_get_selected(obj)].action;
 
-    (*param)->set(val);
+    action->param->set(val);
 }
 
 static void make_hmic_action(SettingsPage &page) {
-    const char  *labels[]  = {"HMic F1 press", "HMic F2 press", "HMic F1 long press", "HMic F2 long press"};
+    const char  *labels[]  = {"HMic F1 press",      "HMic F2 press",      "HMic F3 press",
+                              "HMic F1 long press", "HMic F2 long press", "HMic F3 long press"};
     const size_t items_len = sizeof(labels) / sizeof(labels[0]);
 
-    hmic_action_params[0] = cfg.keys.press_f1();
-    hmic_action_params[1] = cfg.keys.press_f2();
-    hmic_action_params[2] = cfg.keys.long_f1();
-    hmic_action_params[3] = cfg.keys.long_f2();
+    ParamInt *params[] = {cfg.keys.press_f1(), cfg.keys.press_f2(), cfg.keys.press_f3(),
+                          cfg.keys.long_f1(),  cfg.keys.long_f2(),  cfg.keys.long_f3()};
 
     for (uint8_t i = 0; i < items_len; i++) {
+
+        hmic_actions[i].param = params[i];
+        hmic_actions[i].items = i < items_len / 2 ? hmic_press_action_items : hmic_long_action_items;
 
         page.label(labels[i]);
 
@@ -188,20 +214,20 @@ static void make_hmic_action(SettingsPage &page) {
 
         lv_dropdown_clear_options(obj);
 
-        uint8_t x = (uint8_t)hmic_action_params[i]->get();
+        uint8_t x = (uint8_t)hmic_actions[i].param->get();
         uint8_t n = 0;
 
-        while (hmic_action_items[n].label) {
-            lv_dropdown_add_option(obj, hmic_action_items[n].label, LV_DROPDOWN_POS_LAST);
+        while (hmic_actions[i].items[n].label) {
+            lv_dropdown_add_option(obj, hmic_actions[i].items[n].label, LV_DROPDOWN_POS_LAST);
 
-            if (hmic_action_items[n].action == x) {
+            if (hmic_actions[i].items[n].action == x) {
                 lv_dropdown_set_selected(obj, n);
             }
 
             n++;
         }
 
-        lv_obj_add_event_cb(obj, hmic_action_update_cb, LV_EVENT_VALUE_CHANGED, &hmic_action_params[i]);
+        lv_obj_add_event_cb(obj, hmic_action_update_cb, LV_EVENT_VALUE_CHANGED, &hmic_actions[i]);
 
         page.row++;
     }

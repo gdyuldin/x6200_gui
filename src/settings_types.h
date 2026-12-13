@@ -29,6 +29,9 @@ typedef enum {
     ACTION_BAT_INFO,
     ACTION_NR_TOGGLE,
     ACTION_NB_TOGGLE,
+    ACTION_AGC,
+    ACTION_ATT,
+    ACTION_PRE,
 
     /* The ACTION_APP_* values are saved on the card (long-press keys), so
      * each is written out and never reused or changed; a new app takes

@@ -34,6 +34,7 @@
 #include "rtty_tx.h"
 #include "rtty_buttons.h"
 #include "screenshot.h"
+#include "controls.h"
 #include "keyboard.h"
 #include "dialog.h"
 #include "settings/dialog_settings.h"
@@ -357,6 +358,18 @@ void main_screen_action(press_action_t action) {
             b = !b;
             param_i_set(cfg.dsp.nb(), b);
             msg_update_text_fmt("#FFFFFF NB: %s", b ? "On" : "Off");
+            break;
+
+        case ACTION_AGC:
+            controls_toggle_agc(NULL);
+            break;
+
+        case ACTION_ATT:
+            controls_toggle_att(NULL);
+            break;
+
+        case ACTION_PRE:
+            controls_toggle_pre(NULL);
             break;
 
         case ACTION_APP_RTTY:
