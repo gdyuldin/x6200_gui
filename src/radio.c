@@ -17,6 +17,7 @@
 #include <pthread.h>
 #include <string.h>
 #include <time.h>
+#include <math.h>
 
 #include <aether_radio/x6200_control/control.h>
 #include <aether_radio/x6200_control/low/flow.h>
@@ -994,10 +995,10 @@ static void on_change_comp_ratio(Subject *subj, void *user_data) {
     }
     if (ratio == 1) {
         // invert
-        WITH_RADIO_LOCK(x6100_control_comp_set(true));
+        WITH_RADIO_LOCK(x6100_control_comp_set(false));
     } else {
         radio_lock();
-        x6100_control_comp_set(false);
+        x6100_control_comp_set(true);
         x6100_control_comp_level_set((x6100_comp_level_t)(ratio - 2));
         radio_unlock();
     }
@@ -1098,6 +1099,7 @@ static void radio_store_flow_common(const x6200_telemetry_t *t) {
         pack->batcap     = v1->batcap;
         pack->atu_params = v1->atu_params;
         pack->hkey       = v1->hkey;
+        pack->tx_audio_level = v1->tx_audio_level;
     } else {
         memcpy(pack, &t->pack.oem, sizeof(*pack));
     }
@@ -1251,9 +1253,10 @@ static bool radio_tick() {
                     scheduler_msg_send(MSG_RADIO_RX, NULL);
                     recompute_display_freqs();
                 } else {
+                    float lvl = pack->tx_audio_level != -128 ? (float)pack->tx_audio_level * 0.2f : NAN;
                     // printf("%d, %d\n", pack->tx_power, pack->alc_level);
                     if (pack->tx_power * 0.1f > diag_tx_max_pwr) diag_tx_max_pwr = pack->tx_power * 0.1f;
-                    tx_info_update(pack->tx_power * 0.1f, pack->vswr * 0.1f, pack->alc_level * 0.1f);
+                    tx_info_update(pack->tx_power * 0.1f, pack->vswr * 0.1f, pack->alc_level * 0.1f, lvl);
                 }
                 break;
 
@@ -1286,7 +1289,7 @@ static bool radio_tick() {
                     state = RADIO_RX;
                     recompute_display_freqs();
                 } else if (pack->flag.tx) {
-                    tx_info_update(pack->tx_power * 0.1f, pack->vswr * 0.1f, pack->alc_level * 0.1f);
+                    tx_info_update(pack->tx_power * 0.1f, pack->vswr * 0.1f, pack->alc_level * 0.1f, NAN);
                 }
                 break;
 

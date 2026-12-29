@@ -10,6 +10,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <math.h>
 
 #include "events.h"
 #include "msg_tiny.h"
@@ -23,10 +24,17 @@
 static const float min_pwr = 0.0f;
 static const float max_pwr = 8.0f;
 
+static const float min_lvl = 0.0f;
+static const float max_lvl = 18.0f;
+static const float lvl_digital_offset = -6.0f;
+
 static const float min_swr = 1.0f;
 static const float max_swr = 5.0f;
 
 static float pwr  = 0.0f;
+static float lvl_target;
+static float lvl;
+static float lvl_peak;
 static float vswr = 0.0f;
 static float alc;
 
@@ -39,18 +47,18 @@ static x6200_mode_t cur_mode;
 static bool dialog_run = false;
 
 static lv_obj_t     *obj;
-static lv_obj_t     *pwr_label;
-static lv_obj_t     *vswr_label;
-static lv_obj_t     *alc_label;
 
-/* One thick PWR bar with its 0-8 W scale and a peak tick, SWR and ALC as
- * thin bars below, in the stock meter's colours (seg_color). The box
- * takes the meter and frequency boxes' width (the dial hides during TX),
- * in the small top bar's height, so it never hangs over the spectrum or an
- * app's waterfall. Bar positions are in the box's content area (620 x 58). */
-#define ROWS        3       /* PWR, SWR, ALC */
+/* One thick PWR bar with its 0-8 W scale and a peak tick, LVL, SWR and ALC as
+ * thin bars below, in the stock meter's colours (seg_color). The box takes the
+ * meter and frequency boxes' width (the dial hides during TX), in the small top
+ * bar's height, so it never hangs over the spectrum or an app's waterfall. Bar
+ * positions are in the box's content area (620 x 58). */
+enum { ROW_PWR, ROW_LVL, ROW_SWR, ROW_ALC, ROWS };
 #define PEAK_HOLD_MS 1000
 #define PEAK_FALL    20      /* segments a second the peak falls after the hold */
+#define LVL_FALL_STEP      1.0f   /* dB per update at the ~20 Hz telemetry rate */
+#define LVL_PEAK_HOLD      20     /* updates (~1 s) */
+#define LVL_PEAK_FALL_STEP 1.5f   /* dB per update at the ~20 Hz telemetry rate */
 #define CW_HOLD_MS   1000    /* CW: TX and RX at every pause in the keying, so the
                               * meter stays up this long after the last element */
 
@@ -58,9 +66,10 @@ static const struct {
     lv_coord_t x, y, w, h;  /* the bar */
     lv_coord_t seg, gap;    /* one LED segment, the gap after it */
 } bar_geo[ROWS] = {
-    { 50, 14, 480, 22, 6, 2 },
-    { 50, 43, 168, 12, 4, 2 },
-    {376, 43, 156, 12, 4, 2 },
+    { 50, 14, 552, 22, 6, 2 },
+    { 50, 43, 144, 12, 4, 2 },
+    {254, 43, 144, 12, 4, 2 },
+    {458, 43, 144, 12, 4, 2 },
 };
 
 static const float max_alc = 10.0f;
@@ -70,6 +79,8 @@ static int16_t   lit[ROWS];     /* segments lit in each bar, as last drawn */
 static int16_t   peak;          /* PWR's peak segment, held PEAK_HOLD_MS */
 static int16_t   peak_held;     /* where it was when the hold started */
 static uint32_t  peak_time;
+static int16_t   lvl_peak_seg;
+static uint8_t   lvl_peak_hold;
 static bool      swr_gray;      /* the SWR colour setting, read once a redraw */
 static lv_timer_t *cw_hold;
 
@@ -77,8 +88,15 @@ static int16_t segments(int row) {
     return bar_geo[row].w / (bar_geo[row].seg + bar_geo[row].gap);
 }
 
+static bool lvl_is_digital(void) {
+    return cur_mode == x6200_mode_lsb_dig || cur_mode == x6200_mode_usb_dig;
+}
+
+static float lvl_scale_min(void) {
+    return min_lvl + (lvl_is_digital() ? lvl_digital_offset : 0.0f);
+}
+
 static void on_cur_mode_change(Subject *subj, void *user_data);
-static void update_labels_visibility_cb(Subject *, void *);
 
 /* The S-meter and the dial follow these (meter.c, freq_info.cpp) */
 static void hide(void) {
@@ -102,6 +120,11 @@ static void tx_cb(void * s, lv_msg_t * msg) {
     vswr = 0.0f;
     alc  = 0.0f;
     peak = 0;
+    lvl_target    = NAN;
+    lvl           = lvl_scale_min();
+    lvl_peak      = lvl;
+    lvl_peak_seg  = 0;
+    lvl_peak_hold = 0;
     memset(lit, 0, sizeof(lit));  /* not the last transmission's bars */
 
     lv_obj_clear_flag(obj, LV_OBJ_FLAG_HIDDEN);
@@ -124,8 +147,32 @@ static void update_tx_info(void *arg) {
         return;
     }
 
+    if (isnan(lvl_target)) {
+        lvl           = lvl_scale_min();
+        lvl_peak      = lvl;
+        lvl_peak_hold = 0;
+    } else {
+        if (lvl_target > lvl) {
+            lvl = lvl_target;
+        } else {
+            lvl = LV_MAX(lvl_target, lvl - LVL_FALL_STEP);
+        }
+
+        if (lvl >= lvl_peak) {
+            lvl_peak      = lvl;
+            lvl_peak_hold = LVL_PEAK_HOLD;
+        } else if (lvl_peak_hold > 0) {
+            lvl_peak_hold--;
+        } else {
+            lvl_peak = LV_MAX(lvl, lvl_peak - LVL_PEAK_FALL_STEP);
+        }
+    }
+
+    float lvl_min  = lvl_scale_min();
+    float lvl_span = max_lvl - min_lvl;
     float frac[ROWS] = {
         (pwr - min_pwr) / (max_pwr - min_pwr),
+        (lvl - lvl_min) / lvl_span,
         (vswr - min_swr) / (max_swr - min_swr),
         alc / max_alc,
     };
@@ -138,32 +185,32 @@ static void update_tx_info(void *arg) {
         }
     }
 
+    int16_t lvl_peak_now = (int16_t)(segments(ROW_LVL) * LV_CLAMP(0.0f, (lvl_peak - lvl_min) / lvl_span, 1.0f) + 0.5f);
+    if (lvl_peak_now != lvl_peak_seg) {
+        lvl_peak_seg = lvl_peak_now;
+        lv_obj_invalidate(bars[ROW_LVL]);
+    }
+
     /* The peak holds, then falls by time (not by packet, whose rate varies) */
     int16_t new_peak = peak;
-    if (lit[0] >= peak) {
-        new_peak  = lit[0];
-        peak_held = lit[0];
+    if (lit[ROW_PWR] >= peak) {
+        new_peak  = lit[ROW_PWR];
+        peak_held = lit[ROW_PWR];
         peak_time = lv_tick_get();
     } else {
         uint32_t t = lv_tick_elaps(peak_time);
         if (t > PEAK_HOLD_MS) {
-            new_peak = LV_MAX(lit[0], peak_held - (int16_t)((t - PEAK_HOLD_MS) * PEAK_FALL / 1000));
+            new_peak = LV_MAX(lit[ROW_PWR], peak_held - (int16_t)((t - PEAK_HOLD_MS) * PEAK_FALL / 1000));
         }
     }
     if (new_peak != peak) {
         peak = new_peak;
-        lv_obj_invalidate(bars[0]);
+        lv_obj_invalidate(bars[ROW_PWR]);
     }
 
     if (param_i_get(cfg.ui.mag_alc()) && !dialog_run) {
         msg_tiny_set_text_fmt("ALC: %.1f", alc);
     }
-}
-
-static void update_labels_cb(lv_timer_t *t) {
-    lv_label_set_text_fmt(alc_label, "%.1f", alc);
-    lv_label_set_text_fmt(vswr_label, "%.2f", vswr);
-    lv_label_set_text_fmt(pwr_label, "%.1f W", pwr);
 }
 
 static void on_dialog_start(void *s, lv_msg_t *msg) {
@@ -174,13 +221,21 @@ static void on_dialog_stop(void *s, lv_msg_t *msg) {
     dialog_run = false;
 }
 
-/* The stock meter's colours: PWR (and ALC, which had no bar) grey, SWR
- * green up to 2, yellow up to 3, red above. */
+/* The stock meter's colours: PWR (and ALC, which had no bar) grey; LVL green,
+ * yellow and red in thirds; SWR green up to 2, yellow up to 3, red above. */
 static lv_color_t seg_color(int row, float f) {
-    if (row != 1) return lv_color_hex(0xAAAAAA);
-    if (f > 0.5f) return lv_color_hex(0xAA0000);                 /* SWR 3 */
-    if (f > 0.25f) return lv_color_hex(0xAAAA00);                /* SWR 2 */
-    return swr_gray ? lv_color_hex(0xAAAAAA) : lv_color_hex(0x00CC00);
+    switch (row) {
+        case ROW_LVL:
+            if (f >= 2.0f / 3.0f) return lv_color_hex(0xAA0000);
+            if (f >= 1.0f / 3.0f) return lv_color_hex(0xAAAA00);
+            return lv_color_hex(0x00CC00);
+        case ROW_SWR:
+            if (f > 0.5f) return lv_color_hex(0xAA0000);
+            if (f > 0.25f) return lv_color_hex(0xAAAA00);
+            return swr_gray ? lv_color_hex(0xAAAAAA) : lv_color_hex(0x00CC00);
+        default:
+            return lv_color_hex(0xAAAAAA);
+    }
 }
 
 static void bar_draw_cb(lv_event_t *e) {
@@ -195,6 +250,8 @@ static void bar_draw_cb(lv_event_t *e) {
     lv_obj_get_coords(bars[row], &coords);
     swr_gray = param_i_get(cfg.ui.swr_color()) == SWR_GRAY;
 
+    int16_t peak_mark = row == ROW_PWR ? peak : (row == ROW_LVL ? lvl_peak_seg : 0);
+
     lv_draw_rect_dsc_init(&dsc);
     for (int16_t i = 0; i < n; i++) {
         lv_color_t c = seg_color(row, (float)i / n);
@@ -205,8 +262,10 @@ static void bar_draw_cb(lv_event_t *e) {
         a.y1 = coords.y1;
         a.y2 = coords.y2;
         dsc.bg_opa = LV_OPA_80;         /* lit, as the stock bars */
-        if (row == 0 && peak > 0 && i == peak - 1 && peak > lit[0]) {
-            c = lv_color_white();
+        if (peak_mark > 0 && i == peak_mark - 1 && peak_mark > lit[row]) {
+            if (row == ROW_PWR) {
+                c = lv_color_white();
+            }
         } else if (i >= lit[row]) {
             c = lv_color_darken(c, 212);
             dsc.bg_opa = LV_OPA_COVER;
@@ -238,6 +297,13 @@ lv_obj_t *tx_info_init(lv_obj_t *parent) {
 
     lv_obj_add_flag(obj, LV_OBJ_FLAG_HIDDEN);
 
+    cur_mode      = cparam_i_get(cfg.cur.mode());
+    lvl_target    = NAN;
+    lvl           = lvl_scale_min();
+    lvl_peak      = lvl;
+    lvl_peak_seg  = 0;
+    lvl_peak_hold = 0;
+
     cw_hold = lv_timer_create(cw_hold_cb, CW_HOLD_MS, NULL);
     lv_timer_pause(cw_hold);
 
@@ -252,22 +318,17 @@ lv_obj_t *tx_info_init(lv_obj_t *parent) {
 
     /* PWR's scale, 0-8 W over the thick bar */
     for (int w = 0; w <= max_pwr; w += 2) {
-        lv_coord_t x = bar_geo[0].x + bar_geo[0].w * w / max_pwr;
+        lv_coord_t x = bar_geo[ROW_PWR].x + bar_geo[ROW_PWR].w * w / max_pwr;
         lv_obj_t  *l = add_label(x - 15, -4, 30, &sony_14, LV_TEXT_ALIGN_CENTER, "");
 
         lv_label_set_text_fmt(l, "%d", w);
         lv_obj_add_style(l, &style.text_muted_color, LV_PART_MAIN);
     }
 
-    /* SWR and ALC numbers as big as the power (sony_16 was too small to
-     * read on the radio), the names sony_22, each on its number's base
-     * line (sony_22 and sony_26 lines put it 15 and 16 px down) */
     add_label(0, 10, 48, &sony_22, LV_TEXT_ALIGN_LEFT, "PWR");
-    add_label(0, 40, 48, &sony_22, LV_TEXT_ALIGN_LEFT, "SWR");
-    add_label(326, 40, 48, &sony_22, LV_TEXT_ALIGN_LEFT, "ALC");
-    pwr_label  = add_label(535, 9, 85, &sony_26, LV_TEXT_ALIGN_RIGHT, "");
-    vswr_label = add_label(222, 39, 78, &sony_26, LV_TEXT_ALIGN_RIGHT, "");
-    alc_label  = add_label(536, 39, 84, &sony_26, LV_TEXT_ALIGN_RIGHT, "");
+    add_label(0, 40, 48, &sony_22, LV_TEXT_ALIGN_LEFT, "LVL");
+    add_label(204, 40, 48, &sony_22, LV_TEXT_ALIGN_LEFT, "SWR");
+    add_label(408, 40, 48, &sony_22, LV_TEXT_ALIGN_LEFT, "ALC");
 
     lv_msg_subscribe(MSG_RADIO_TX, tx_cb, NULL);
     lv_msg_subscribe(MSG_RADIO_RX, rx_cb, NULL);
@@ -276,17 +337,15 @@ lv_obj_t *tx_info_init(lv_obj_t *parent) {
 
     subject_subscribe((Subject*)cfg.cur.mode(), on_cur_mode_change, NULL);
 
-    subject_subscribe_delayed_and_notify((Subject*)cfg.ui.show_meter_value(), update_labels_visibility_cb, NULL);
-
-    lv_timer_create(update_labels_cb, LV_DISP_DEF_REFR_PERIOD * 3, NULL);
-
     return obj;
 }
 
-void tx_info_update(float p, float s, float a) {
+void tx_info_update(float p, float s, float a, float l) {
     const float beta = 0.9f;
 
     s = LV_MIN(max_swr, s);
+
+    lvl_target = l;
 
     switch (cur_mode) {
         case x6200_mode_lsb_dig:
@@ -328,18 +387,4 @@ bool tx_info_refresh(uint8_t *prev_msg_id, float *alc_p, float *pwr_p, float *vs
 
 static void on_cur_mode_change(Subject *subj, void *user_data) {
     cur_mode = cparam_i_get(cfg.cur.mode());
-}
-
-static void update_labels_visibility_cb(Subject *, void *) {
-    /* Each row has its value on the right, ALC included */
-    bool show = param_i_get(cfg.ui.show_meter_value());
-
-    lv_obj_t *labels[] = {pwr_label, vswr_label, alc_label};
-    for (int i = 0; i < ROWS; i++) {
-        if (show) {
-            lv_obj_clear_flag(labels[i], LV_OBJ_FLAG_HIDDEN);
-        } else {
-            lv_obj_add_flag(labels[i], LV_OBJ_FLAG_HIDDEN);
-        }
-    }
 }
