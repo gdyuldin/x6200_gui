@@ -10,6 +10,7 @@
 
 #include <unistd.h>
 #include <stdint.h>
+#include <stdbool.h>
 
 #include "lvgl/lvgl.h"
 
@@ -33,3 +34,5 @@ void msg_schedule_text_fmt(const char * fmt, ...);
 /// @param fmt
 /// @param
 void msg_schedule_long_text_fmt(const char * fmt, ...);
+
+void msg_set_auto_off(bool active, uint16_t seconds);

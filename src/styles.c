@@ -123,6 +123,18 @@ void styles_init(themes_t theme) {
     lv_style_set_text_font(&style.eq, &sony_28);
     lv_style_set_text_color(&style.eq, lv_color_white());
 
+    lv_style_init(&style.alert_bg);
+    lv_style_set_bg_img_recolor(&style.alert_bg, lv_color_hex(0xFF0000));
+    lv_style_set_bg_img_recolor_opa(&style.alert_bg, LV_OPA_30);
+
+    lv_style_init(&style.alert_text);
+    lv_style_set_text_color(&style.alert_text, lv_color_hex(0xFF0000));
+    lv_style_set_pad_ver(&style.alert_text, 3);
+    lv_style_set_pad_hor(&style.alert_text, 6);
+    lv_style_set_bg_color(&style.alert_text, lv_color_black());
+    lv_style_set_bg_opa(&style.alert_text, LV_OPA_60);
+    lv_style_set_text_font(&style.alert_text, &sony_20);
+
     /* Buttons */
     lv_style_init(&style.btn.base);
     lv_style_set_text_font(&style.btn.base, &sony_30);

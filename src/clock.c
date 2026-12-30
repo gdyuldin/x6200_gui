@@ -17,7 +17,9 @@
 #include "display.h"
 #include "voice.h"
 #include "msg.h"
+#include "scheduler.h"
 
+#include <stdatomic.h>
 #include <time.h>
 #include <sys/time.h>
 #include <pthread.h>
@@ -30,6 +32,11 @@ typedef enum {
 } clock_state_t;
 
 static lv_obj_t         *obj;
+static lv_obj_t         *container_obj;
+static lv_obj_t         *alert_label;
+static atomic_int       battery_temp_flags;
+static int              battery_temp_shown;
+static atomic_bool      battery_not_found;
 static pthread_mutex_t  power_mux;
 
 static clock_state_t    state = CLOCK_TIME;
@@ -129,10 +136,14 @@ static void show_time() {
                 ext_sym = SYMBOL_PLUG;
             }
 
+            const char *bat_color = atomic_load(&battery_not_found) ? "#FF0000 " : "";
+            const char *bat_color_end = atomic_load(&battery_not_found) ? "#" : "";
+
             if (v_ext < 3.0f) {
-                snprintf(str, sizeof(str), "%s %.1fv\n%i%%", bat_sym, v_bat, cap_bat);
+                snprintf(str, sizeof(str), "%s%s%s %.1fv\n%i%%", bat_color, bat_sym, bat_color_end, v_bat, cap_bat);
             } else {
-                snprintf(str, sizeof(str), "%s %.1fv\n%s %.1fv", bat_sym, v_bat, ext_sym, v_ext);
+                snprintf(str, sizeof(str), "%s%s%s %.1fv\n%s %.1fv", bat_color, bat_sym, bat_color_end, v_bat,
+                         ext_sym, v_ext);
             }
 
             pthread_mutex_unlock(&power_mux);
@@ -151,6 +162,43 @@ static void clock_power_cb(const radio_power_t *power) {
     pthread_mutex_unlock(&power_mux);
 }
 
+#define ALERT_DC_LOW            4
+#define ALERT_BAT_HIGH_TEMP     1
+#define ALERT_BAT_LOW_TEMP      2
+
+static void battery_temp_refresh(void *unused) {
+    (void)unused;
+    if (!container_obj || !alert_label) {
+        return;
+    }
+
+    int flags = atomic_load(&battery_temp_flags);
+    if (flags == battery_temp_shown) {
+        return;
+    }
+
+    battery_temp_shown = flags;
+    if (flags == 0) {
+        lv_obj_remove_style(container_obj, &style.alert_bg, 0);
+lv_obj_add_flag(alert_label, LV_OBJ_FLAG_HIDDEN);
+    scheduler_put_noargs(battery_temp_refresh);
+        return;
+    }
+
+    const char *text;
+    if (flags & ALERT_DC_LOW) {
+        text = "DC IN LOW";
+    } else if (flags & ALERT_BAT_HIGH_TEMP) {
+        text = "BAT HIGH TEMP";
+    } else {
+        text = "BAT LOW TEMP";
+    }
+
+    lv_obj_add_style(container_obj, &style.alert_bg, 0);
+    lv_label_set_text(alert_label, text);
+    lv_obj_clear_flag(alert_label, LV_OBJ_FLAG_HIDDEN);
+}
+
 static void on_clock_param_change(Subject *subj, void *user_data) {
     timeout = get_time();
 }
@@ -160,12 +208,19 @@ lv_obj_t * clock_init(lv_obj_t * parent) {
     radio_power_set_cb(clock_power_cb);
 
     lv_obj_t * container = lv_obj_create(parent);
+    container_obj = container;
     lv_obj_remove_style_all(container);
     lv_obj_add_style(container, &style.clock, 0);
 
     obj = lv_label_create(container);
     lv_obj_remove_style_all(obj);
     lv_obj_center(obj);
+    lv_label_set_recolor(obj, true);
+
+    alert_label = lv_label_create(container);
+    lv_obj_add_style(alert_label, &style.alert_text, 0);
+    lv_obj_align(alert_label, LV_ALIGN_BOTTOM_MID, 0, 2);
+    lv_obj_add_flag(alert_label, LV_OBJ_FLAG_HIDDEN);
 
     set_state(CLOCK_TIME);
     timeout = get_time() + param_i_get(cfg.ui.clock_time_timeout()) * 1000;
@@ -185,6 +240,19 @@ lv_obj_t * clock_init(lv_obj_t * parent) {
 void clock_say_bat_info() {
     voice_sure();
     voice_say_float("Battery voltage|", v_bat);
+}
+
+void clock_set_power_alerts(bool dc_low, bool battery_high_temp, bool battery_low_temp, bool battery_missing) {
+    int flags = (dc_low ? ALERT_DC_LOW : 0)
+              | (battery_high_temp ? ALERT_BAT_HIGH_TEMP : 0)
+              | (battery_low_temp ? ALERT_BAT_LOW_TEMP : 0);
+    int prev = atomic_exchange(&battery_temp_flags, flags);
+
+    atomic_store(&battery_not_found, battery_missing);
+
+    if (prev != flags) {
+        scheduler_put_noargs(battery_temp_refresh);
+    }
 }
 
 static void check_time_sync_cb(lv_timer_t * t) {

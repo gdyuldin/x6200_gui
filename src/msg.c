@@ -11,7 +11,9 @@
 #include "styles.h"
 #include "util.h"
 #include "events.h"
+#include "scheduler.h"
 
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -26,6 +28,13 @@ static lv_timer_t   *fade_out_timer=NULL;
 static lv_anim_t    fade;
 static bool         fade_run = false;
 static uint32_t     timer_end=0;
+
+static atomic_bool  auto_off_active;
+static atomic_uint  auto_off_seconds;
+static bool         auto_off_shown = false;
+static int          auto_off_last_seconds = -1;
+
+static void auto_off_refresh(void *unused);
 
 enum msg_type_t {
     MSG_UPDATE,
@@ -56,6 +65,10 @@ static void fade_ready(lv_anim_t * a) {
 static void msg_show_timer(lv_timer_t *t) {
     delayed_message_t * msg = t->user_data;
     t->user_data = NULL;
+    if (auto_off_shown || atomic_load(&auto_off_active)) {
+        free(msg);
+        return;
+    }
     if (fade_out_timer != NULL) {
         lv_timer_del(fade_out_timer);
     }
@@ -105,6 +118,71 @@ void msg_align(void) {
     lv_obj_align_to(container, align_base, LV_ALIGN_CENTER, 0, -BTN_HEIGHT / 2);
 }
 
+static void auto_off_hide(void) {
+    if (!auto_off_shown) {
+        return;
+    }
+
+    auto_off_shown = false;
+    auto_off_last_seconds = -1;
+
+    if (fade_out_timer != NULL) {
+        lv_timer_del(fade_out_timer);
+        fade_out_timer = NULL;
+    }
+    if (fade_run) {
+        lv_anim_del(container, NULL);
+        fade_run = false;
+    }
+
+    lv_anim_set_values(&fade, lv_obj_get_style_opa(container, 0), LV_OPA_TRANSP);
+    lv_anim_start(&fade);
+    fade_run = true;
+}
+
+static void auto_off_refresh(void *unused) {
+    (void)unused;
+    if (!container || !obj) {
+        return;
+    }
+
+    bool active = atomic_load(&auto_off_active);
+    if (!active) {
+        auto_off_hide();
+        return;
+    }
+
+    int seconds = (int)atomic_load(&auto_off_seconds);
+    if (auto_off_shown && seconds == auto_off_last_seconds) {
+        return;
+    }
+
+    auto_off_shown = true;
+    auto_off_last_seconds = seconds;
+
+    if (fade_out_timer != NULL) {
+        lv_timer_del(fade_out_timer);
+        fade_out_timer = NULL;
+    }
+    if (fade_run) {
+        lv_anim_del(container, NULL);
+        fade_run = false;
+    }
+
+    lv_obj_set_style_opa(container, LV_OPA_COVER, 0);
+    lv_label_set_text_fmt(obj, "Auto off in %i s", seconds);
+    lv_obj_move_foreground(container);
+}
+
+void msg_set_auto_off(bool active, uint16_t seconds) {
+    bool prev_active = atomic_exchange(&auto_off_active, active);
+    unsigned prev_seconds = atomic_exchange(&auto_off_seconds, seconds);
+
+    if (active != prev_active || (active && seconds != prev_seconds)) {
+        scheduler_put_noargs(auto_off_refresh);
+    }
+}
+
 lv_obj_t * msg_init(lv_obj_t *base) {
     align_base = base;
 
@@ -127,6 +205,8 @@ lv_obj_t * msg_init(lv_obj_t *base) {
     lv_anim_set_time(&fade, FADE_TIME);
     lv_anim_set_exec_cb(&fade, fade_anim);
     lv_anim_set_ready_cb(&fade, fade_ready);
+
+    scheduler_put_noargs(auto_off_refresh);
 
     return obj;
 }

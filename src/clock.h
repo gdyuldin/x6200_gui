@@ -11,7 +11,9 @@
 #include "lvgl/lvgl.h"
 
 #include <stdint.h>
+#include <stdbool.h>
 
 lv_obj_t * clock_init(lv_obj_t * parent);
 
 void clock_say_bat_info();
+void clock_set_power_alerts(bool dc_low, bool battery_high_temp, bool battery_low_temp, bool battery_missing);

@@ -37,6 +37,9 @@
 #include "scheduler.h"
 #include "diag_log.h"
 #include "port/radio_caps.h"
+#include "meter.h"
+#include "clock.h"
+#include "msg.h"
 
 /*********************
  *      DEFINES
@@ -1204,6 +1207,13 @@ static bool radio_tick() {
         }
 
         dsp_bins(samples, n, pack->flag.tx, base_freq, dbm, width_hz, noise_dbm);
+
+        meter_set_alerts(pack->flag.adc_overload, pack->flag.pa_high_temp);
+        clock_set_power_alerts(pack->flag.dc_in_too_low,
+                               pack->flag.battery_high_temp,
+                               pack->flag.battery_low_temp,
+                               pack->flag.battery_not_found);
+        msg_set_auto_off(pack->flag.auto_off_active, pack->shutdown_count);
 
         switch (state) {
             case RADIO_RX:

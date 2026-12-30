@@ -16,6 +16,8 @@
 #include "widgets/lv_bar_indicator.h"
 #include "cfg/cfg_api.h"
 
+#include <stdatomic.h>
+
 #define METER_PEAK_HOLD 1500
 #define METER_PEAK_SPEED 20
 
@@ -34,12 +36,24 @@ static lv_obj_t         *obj;
 static lv_obj_t         *s_bar;
 static lv_obj_t         *level_bar;
 static lv_obj_t         *db_val_label;
+static lv_obj_t         *alert_label;
+static lv_timer_t       *alert_timer;
+
+#define ALERT_OVERLOAD  1
+#define ALERT_PA_HIGH   2
+
+static atomic_int       alert_pending;
+static int              alert_shown;
+static int64_t          alert_overload_until;
+static int64_t          alert_pa_until;
 
 static lv_timer_t       *level_timer;
 static float            level_peak = LEVEL_MIN_DB;
 static int64_t          level_peak_time;
 
 static meter_mode_t     meter_mode = METER_MODE_S;
+
+static void alert_poll_cb(lv_timer_t *t);
 
 static bar_tick_t s_items[] = {
     { .label = "S1",    .val = S1 },
@@ -71,6 +85,58 @@ static void meter_scheduled_refresh(void *unused) {
     (void)unused;
     lv_bar_indicator_set_value(s_bar, meter_db);
     lv_bar_indicator_set_peak_value(s_bar, meter_peak);
+}
+
+static bool alert_apply(void) {
+    int64_t t_now = get_time();
+    int pending = atomic_exchange(&alert_pending, 0);
+
+    if (pending & ALERT_OVERLOAD) {
+        alert_overload_until = t_now + 500;
+    }
+    if (pending & ALERT_PA_HIGH) {
+        alert_pa_until = t_now + 500;
+    }
+
+    int state = 0;
+    if (t_now < alert_pa_until) {
+        state = ALERT_PA_HIGH;
+    } else if (t_now < alert_overload_until) {
+        state = ALERT_OVERLOAD;
+    }
+
+    if (state != alert_shown) {
+        int prev = alert_shown;
+        alert_shown = state;
+
+        if (state == 0) {
+            lv_obj_remove_style(obj, &style.alert_bg, 0);
+            lv_obj_add_flag(alert_label, LV_OBJ_FLAG_HIDDEN);
+        } else {
+            if (prev == 0) {
+                lv_obj_add_style(obj, &style.alert_bg, 0);
+            }
+            lv_label_set_text(alert_label, (state == ALERT_PA_HIGH) ? "PA HIGH TEMP" : "OVERLOAD");
+            lv_obj_clear_flag(alert_label, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
+
+    return state != 0;
+}
+
+static void alert_refresh(void *unused) {
+    (void)unused;
+    if (alert_apply() && alert_timer == NULL) {
+        alert_timer = lv_timer_create(alert_poll_cb, 100, NULL);
+    }
+}
+
+static void alert_poll_cb(lv_timer_t *t) {
+    (void)t;
+    if (!alert_apply()) {
+        lv_timer_del(alert_timer);
+        alert_timer = NULL;
+    }
 }
 
 static void update_db_label_cb(lv_timer_t *t) {
@@ -173,6 +239,12 @@ lv_obj_t * meter_init(lv_obj_t * parent) {
     lv_obj_align(db_val_label, LV_ALIGN_BOTTOM_RIGHT, pad - 3, pad - 2);
     lv_label_set_text(db_val_label, "");
 
+    alert_label = lv_label_create(obj);
+    lv_obj_add_style(alert_label, &style.alert_text, 0);
+    lv_obj_align(alert_label, LV_ALIGN_BOTTOM_MID, 0, 12);
+    lv_label_set_text(alert_label, "");
+    lv_obj_add_flag(alert_label, LV_OBJ_FLAG_HIDDEN);
+
     lv_timer_create(update_db_label_cb, LV_DISP_DEF_REFR_PERIOD * 3, NULL);
 
     subject_subscribe_delayed_and_notify((Subject *)cfg.ui.show_meter_value(), on_show_meter_value_change, NULL);
@@ -212,6 +284,17 @@ void meter_set_mode(meter_mode_t mode) {
         lv_obj_clear_flag(s_bar, LV_OBJ_FLAG_HIDDEN);
         lv_obj_clear_flag(db_val_label, LV_OBJ_FLAG_HIDDEN);
     }
+}
+
+void meter_set_alerts(bool adc_overload, bool pa_high_temp) {
+    int bits = (adc_overload ? ALERT_OVERLOAD : 0) | (pa_high_temp ? ALERT_PA_HIGH : 0);
+
+    if (bits == 0) {
+        return;
+    }
+
+    atomic_fetch_or(&alert_pending, bits);
+    scheduler_put_noargs(alert_refresh);
 }
 
 void meter_update(float db, float beta) {

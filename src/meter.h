@@ -9,6 +9,7 @@
 #pragma once
 
 #include <stdint.h>
+#include <stdbool.h>
 #include "lvgl/lvgl.h"
 
 #define S_MIN   (-127)
@@ -33,3 +34,4 @@ lv_obj_t * meter_init(lv_obj_t * parent);
 void meter_update(float db, float beta);
 void meter_set_noise(float val);
 void meter_set_mode(meter_mode_t mode);
+void meter_set_alerts(bool adc_overload, bool pa_high_temp);

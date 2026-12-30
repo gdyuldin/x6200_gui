@@ -61,6 +61,8 @@ typedef struct {
     lv_style_t freq_bounds;
 
     lv_style_t eq;
+    lv_style_t alert_bg;
+    lv_style_t alert_text;
 
     struct {
         lv_style_t base;
